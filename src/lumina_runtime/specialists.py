@@ -253,7 +253,7 @@ class CoxPHSurvivalModel:
             method="BFGS",
             options={"maxiter": 500},
         )
-        if not result.success and not math.isfinite(float(result.fun)):
+        if not result.success:
             raise RuntimeError(f"Cox optimization failed: {result.message}")
         self.coefficients = result.x
         self.optimization_result = result

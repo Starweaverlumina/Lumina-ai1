@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from unittest import mock
 
 from lumina_runtime.specialists import (
     AutoregressiveForecaster,
@@ -69,6 +70,26 @@ class SpecialistTests(unittest.TestCase):
         risks = model.risk_score([[0.0], [2.5]])
         self.assertTrue(all(math.isfinite(value) and value > 0 for value in risks))
         self.assertLess(risks[0], risks[1])
+
+    def test_cox_model_rejects_non_converged_fit(self) -> None:
+        features = [[0.0], [0.5], [1.0], [1.5], [2.0], [2.5]]
+        durations = [12, 10, 9, 7, 5, 3]
+        events = [1, 1, 1, 1, 1, 1]
+
+        class _NonConvergedResult:
+            success = False
+            fun = 3.2997634327758076
+            message = "Maximum number of iterations has been exceeded."
+
+            def __init__(self, x0):
+                self.x = x0
+
+        def fake_minimize(objective, x0, method=None, options=None):
+            return _NonConvergedResult(x0)
+
+        with mock.patch("scipy.optimize.minimize", fake_minimize):
+            with self.assertRaises(RuntimeError):
+                CoxPHSurvivalModel().fit(features, durations, events)
 
     def test_capability_registry_never_calls_untrained_models_ready(self) -> None:
         rows = {item.name: item for item in capabilities()}

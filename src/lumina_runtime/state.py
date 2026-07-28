@@ -215,17 +215,30 @@ class StateBuilder:
         )
         return "\n".join(part for part in parts if part)[:12_000]
 
-    @staticmethod
-    def _memory_candidates(text: str) -> list[MemoryCandidate]:
+    _NEGATIONS = (
+        "don't", "do not", "won't", "will not", "never", "can't", "cannot",
+        "shouldn't", "wouldn't", "doesn't", "didn't", "isn't", "aren't",
+        "haven't", "hasn't", "not",
+    )
+    _NEGATION_GUARD = "".join(
+        f"(?<!{re.escape(word)} )" for word in _NEGATIONS
+    )
+
+    @classmethod
+    def _memory_candidates(cls, text: str) -> list[MemoryCandidate]:
         normalized = re.sub(r"\s+", " ", text).strip()
         candidates: list[MemoryCandidate] = []
+        # "do not forget" is a fixed idiom meaning "please remember," so it is
+        # matched on its own and is not subject to the negation guard that
+        # protects "remember"/"save" (e.g. "don't remember that ...").
         remember = re.search(
-            r"\b(?:remember|save|do not forget)(?:\s+that)?\s+(.+)",
+            rf"\b{cls._NEGATION_GUARD}(?:remember|save)(?:\s+that)?\s+(.+)"
+            r"|\bdo not forget(?:\s+that)?\s+(.+)",
             normalized,
             re.IGNORECASE,
         )
         if remember:
-            content = remember.group(1).strip(" .")
+            content = (remember.group(1) or remember.group(2) or "").strip(" .")
             if content:
                 candidates.append(
                     MemoryCandidate(
