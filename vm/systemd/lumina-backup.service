@@ -1,0 +1,29 @@
+[Unit]
+Description=Create a hash-verified Project Lumina state backup
+After=lumina.service
+
+[Service]
+Type=oneshot
+User=lumina
+Group=lumina
+WorkingDirectory=/srv/lumina-workspace
+EnvironmentFile=/etc/lumina/lumina.env
+Environment=PYTHONPATH=/opt/lumina/src
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m lumina_runtime backup
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/lib/lumina /srv/lumina-workspace

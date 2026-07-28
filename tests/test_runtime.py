@@ -143,6 +143,22 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(target.exists())
         self.assertEqual(reply.pending_approvals, [])
 
+    def test_kernel_and_neural_core_are_runtime_owned(self) -> None:
+        status = self.runtime.status()
+        self.assertEqual(status["kernel"]["state"], "ready")
+        component_names = {
+            item["name"] for item in status["kernel"]["components"]
+        }
+        self.assertIn("adaptive-neural-guardian", component_names)
+        self.assertEqual(
+            status["guardian"]["neural_core"]["network_type"],
+            "tied-tanh-autoencoder",
+        )
+        shutdown = self.runtime.shutdown()
+        self.assertEqual(shutdown["state"], "stopped")
+        with self.assertRaises(RuntimeError):
+            self.runtime.respond("This must not run after shutdown.")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -81,6 +81,39 @@ def run_doctor(runtime: Any) -> dict[str, Any]:
         )
     )
 
+    kernel = runtime.kernel.status()
+    checks.append(
+        DiagnosticCheck(
+            "lumina_kernel",
+            (
+                "pass"
+                if kernel.state in {"ready", "degraded"}
+                else "fail"
+            ),
+            (
+                f"{kernel.state}; {len(kernel.components)} component(s); "
+                f"{kernel.reason}"
+            ),
+        )
+    )
+
+    neural = runtime.guardian.status(
+        runtime.workspace_id,
+        "project-lumina",
+    )["neural_core"]
+    checks.append(
+        DiagnosticCheck(
+            "neural_core",
+            "pass",
+            (
+                f"{neural['network_type']} "
+                f"{neural['input_dimensions']}→{neural['hidden_dimensions']}→"
+                f"{neural['input_dimensions']}; "
+                f"training_steps={neural['training_steps']}"
+            ),
+        )
+    )
+
     roots_ok = all(path.is_dir() for path in runtime.settings.workspace_roots)
     checks.append(
         DiagnosticCheck(

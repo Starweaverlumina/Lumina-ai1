@@ -3,7 +3,9 @@
 from .config import Settings
 from .db import Database
 from .fractal import FiberAtlas, InvertedFractalBall, KellerFiberMap
+from .kernel import KernelState, LuminaKernel
 from .memory import HashingEmbedder, MemoryService
+from .neural import AssociativeNeuralCore
 from .persona import PersonaPolicy
 
 __all__ = [
@@ -12,9 +14,12 @@ __all__ = [
     "HashingEmbedder",
     "InvertedFractalBall",
     "KellerFiberMap",
+    "KernelState",
+    "LuminaKernel",
     "MemoryService",
+    "AssociativeNeuralCore",
     "PersonaPolicy",
     "Settings",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "name": "lumina-sovereign-vm",
+  "architecture": "x86_64",
+  "hypervisor": "qemu-kvm",
+  "guest": {
+    "family": "linux",
+    "tested_base": "Ubuntu Server 24.04 LTS cloud image",
+    "minimum_python": "3.11"
+  },
+  "resources": {
+    "vcpu_default": 6,
+    "memory_mib_default": 12288,
+    "disk_gib_default": 64
+  },
+  "boot": {
+    "init": "systemd",
+    "service": "lumina.service",
+    "exec": "/usr/bin/python3 -m lumina_runtime serve",
+    "working_directory": "/srv/lumina-workspace"
+  },
+  "state": {
+    "runtime_home": "/var/lib/lumina",
+    "database": "/var/lib/lumina/new-light-nexus.db",
+    "workspace": "/srv/lumina-workspace",
+    "source": "/opt/lumina"
+  },
+  "network": {
+    "console_bind": "127.0.0.1",
+    "console_port": 8765,
+    "ssh_guest_port": 22,
+    "ssh_host_forward_default": 2222,
+    "direct_console_exposure": false,
+    "access_method": "ssh-local-port-forward"
+  },
+  "security": {
+    "root_login": false,
+    "password_authentication": false,
+    "ssh_key_required": true,
+    "lumina_runs_as_root": false,
+    "general_shell_tool": false,
+    "host_filesystem_mount": false,
+    "model_tool_writes_require_approval": true,
+    "state_backup_timer": true
+  }
+}

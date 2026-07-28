@@ -91,6 +91,14 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     subparsers.add_parser("status", help="Show runtime state")
+    subparsers.add_parser(
+        "kernel-status",
+        help="Probe the Lumina userspace kernel and every registered component",
+    )
+    subparsers.add_parser(
+        "neural-status",
+        help="Show the persistent Guardian neural-core checkpoint state",
+    )
     subparsers.add_parser("doctor", help="Run installation diagnostics")
 
     ask = subparsers.add_parser("ask", help="Send one message")
@@ -256,6 +264,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "status":
             _print_json(runtime.status())
+        elif args.command == "kernel-status":
+            _print_json(runtime.kernel.status_dict())
+        elif args.command == "neural-status":
+            _print_json(
+                runtime.guardian.status(
+                    runtime.workspace_id,
+                    "project-lumina",
+                )
+            )
         elif args.command == "doctor":
             report = run_doctor(runtime)
             _print_json(report)

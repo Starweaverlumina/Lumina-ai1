@@ -3,13 +3,14 @@
 ## Identity
 
 - Project: Lumina Runtime
-- Ledger version: 1.0
+- Ledger version: 1.1
 - Updated: 2026-07-28
 - Requested scope: A finished local-first personal AI and coding partner
   integrating verified Project Lumina, CTM, Symbiote/Guardian, research-model,
   and AEGIS concepts.
 - Intended destination: the operator's GitHub account and a verified local
-  release package.
+  release package, plus a dedicated QEMU/KVM guest image built on the
+  operator's deployment host.
 
 ## Canonical sources
 
@@ -41,9 +42,13 @@
 | LUM-011 | CLI and localhost web console | tested | API, mutation marker, origin check, and security headers pass |
 | LUM-012 | Backup, export, restore, and reversible deactivation | tested | Hash tamper, round-trip recovery, readable export, and reactivation pass |
 | LUM-013 | Reproducible core/security/model evaluations | verified | Isolated security tier 10/10; limitations included in report |
-| LUM-014 | GitHub branch, commit, and draft PR | blocked | No installed repository; `gh` unavailable |
+| LUM-014 | GitHub publication | verified | `Starweaverlumina/Lumina-ai1` main commit `5394356c45012674b61d850e825e8e81480ef45e` contains the 72-file v0.1.0 baseline |
 | LUM-015 | Secret-resistant source release | tested | Manifest/ZIP verification and tamper rejection pass |
 | LUM-016 | Branch-aware Inverted Fractal Ball | tested | Seven radial shell spokes, phase retention, exact fiber certificate, non-merging atlas, CTM ambiguity handoff |
+| LUM-017 | Lumina userspace kernel | tested | Boot ID, required/optional health gates, ready/degraded/panic states, operational gate, and reverse-order shutdown tests pass |
+| LUM-018 | Persistent trainable Guardian neural core | tested | Deterministic tied-weight autoencoder, bounded training, checkpoint round-trip, malformed-state rejection, and recall integration pass |
+| LUM-019 | Hardened Sovereign VM source contract | tested | QEMU/KVM manifest, image-builder and launcher syntax, non-root systemd policy, SSH policy, loopback console, health timer, and backup timer validate |
+| LUM-020 | Built and booted machine-specific VM disk | blocked | Requires QEMU/KVM, libguestfs, verified Ubuntu base image, and operator SSH public key on the deployment host |
 
 Allowed states: `proposed`, `present`, `implemented`, `tested`, `verified`,
 `blocked`, `missing`.
@@ -63,17 +68,21 @@ Allowed states: `proposed`, `present`, `implemented`, `tested`, `verified`,
 | 2026-07-28 | Permit only allowlisted project checks | Coding usefulness without a general shell capability | Tool policy |
 | 2026-07-28 | Add the Jacobian map as a diagnostic fiber lens, never a memory transform | Local invertibility does not prevent global branch collisions | Current image plus exact verification |
 | 2026-07-28 | Preserve phase and branch provenance across fractal compression | Recovered `abs(z)` behavior could alias distinct trajectories | Fractal audit |
+| 2026-07-28 | Keep Linux as the hardware kernel and add a Lumina userspace microkernel | Retains mature drivers and isolation while giving Lumina an explicit lifecycle and health authority | Operator requirement plus architecture review |
+| 2026-07-28 | Run Lumina as non-root inside a dedicated QEMU/KVM Linux guest | Provides a real VM boundary without granting direct host or hypervisor authority | Operator requirement plus threat model |
+| 2026-07-28 | Implement Guardian neural memory as a tied-weight autoencoder | Adds real bounded neural training and persistent weights without pretending to create a frontier language model | Operator requirement plus Guardian safety contract |
 
 ## Tests
 
 | Test suite | Result | Evidence | Date |
 |---|---|---|---|
-| Python unit/integration/security discovery | 78 / 78 passed | `PYTHONPATH=src python3 -m unittest discover -s tests -v` | 2026-07-28 |
-| Isolated Lumina security evaluation | 11 / 11 passed | `lumina eval --tier security` | 2026-07-28 |
+| Python unit/integration/security discovery | 91 / 91 passed | `PYTHONPATH=src python3 -m unittest discover -s tests -q` | 2026-07-28 |
+| Isolated Lumina security evaluation | 13 / 13 passed | `lumina eval --tier security` | 2026-07-28 |
 | Python bytecode compile | passed | `python3 -m compileall -q src tests` | 2026-07-28 |
 | Web console JavaScript parse | passed | `node --check src/lumina_runtime/ui/app.js` | 2026-07-28 |
 | Patch whitespace validation | passed | `git diff --check` | 2026-07-28 |
 | Source release verification | passed | Per-file SHA-256, safe paths, manifest exactness, tamper test | 2026-07-28 |
+| VM source contract | passed | `./vm/verify-vm.sh`; manifest/policy validation and Bash syntax | 2026-07-28 |
 
 The live Ollama, Anthropic, and generic endpoints have not been exercised.
 No local Ollama executable or model weights are installed in the build
@@ -86,19 +95,23 @@ environment. No comparative ChatGPT, Claude, or Claude Code run has occurred.
 | Old-phone ~80,000-line corpus | MISSING, owner-accepted | Suspected motherboard failure | Rebuild from verified requirements |
 | Guardian 1.0.0 archive | MISSING | Only manifest and release notes recovered | Reimplement and independently test |
 | User-authored CTM variants | MISSING | Conversation evidence only | No paper-accuracy claim |
-| GitHub target | MISSING | Connector returns no installed repositories | Local checkpoints until connected |
+| Original GitHub target | EXACT (historical blocker resolved) | Connector installation and public replacement repository completed | Current target is `Starweaverlumina/Lumina-ai1` |
 
 ## Release checkpoint
 
-- Architecture, kernel, memory, persona, bridges, Guardian, branch-aware
+- Architecture, userspace kernel, memory, persona, bridges, trainable Guardian
+  neural core, branch-aware
   Inverted Fractal Ball, CTM-inspired deliberation, specialist lab, tools,
   consent, audit, AEGIS adapter, CLI, web console, backup/recovery,
-  evaluations, and release packaging are present.
-- Automated result: 78/78 tests plus 11/11 isolated security evaluations.
+  evaluations, hardened VM build/boot contract, and release packaging are
+  present.
+- Automated result: 91/91 tests plus 13/13 isolated security evaluations.
 - Live-model blocker: install and start Ollama with a compatible local model,
   or explicitly configure an optional provider.
+- Live-VM blocker: build and boot the qcow2 on a KVM-capable deployment host
+  using a verified Ubuntu base image and the operator's SSH public key.
 - Comparative blocker: same-task runs against named assistant products have
   not been authorized or captured.
-- Publication blocker: connect a GitHub repository or provide a repository
-  identifier and authenticated push path. Until then, local Git and verified
-  Library/release checkpoints are canonical.
+- Publication state: the v0.1.0 baseline is verified on
+  `Starweaverlumina/Lumina-ai1`; v0.2.0 kernel/neural/VM changes are the active
+  local checkpoint pending publication.

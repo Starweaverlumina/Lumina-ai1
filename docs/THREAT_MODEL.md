@@ -24,6 +24,8 @@
 | Guardian → kernel | Learned ranking and proposals | Confidence, checkpoint, approval |
 | CTM/lab → kernel | Experimental latent output | Feature flag and bounded trace |
 | Lumina → AEGIS | Defensive request | Authenticated external policy broker |
+| Host → Lumina VM | Hypervisor, storage, and forwarded ports | Standalone guest disk, no host share, loopback-only SSH forward |
+| Guest Linux → Lumina kernel | Process, filesystem, devices, and systemd | Non-root service, empty capabilities, narrow writable paths |
 
 ## Required controls
 
@@ -87,6 +89,18 @@
 - Checkpoints use deterministic, non-pickle serialization.
 - SHA-256 and audit-chain linkage are verified before activation.
 - Model identity and bridge configuration appear in every assistant turn.
+- Neural state shapes, dimensions, and finite values are validated before use.
+
+### VM escape and host exposure
+
+- Lumina has no host filesystem mount or hypervisor control socket.
+- QEMU forwards SSH only to host loopback by default.
+- The web console binds only to guest loopback and requires an SSH tunnel.
+- SSH root login and password authentication are disabled.
+- The Lumina service runs non-root with no Linux capabilities.
+- Systemd protects kernel interfaces, devices, home paths, and the guest
+  filesystem except for Lumina state and its explicit workspace.
+- Base-image and hypervisor patching remain operator responsibilities.
 
 ## Abuse exclusions
 

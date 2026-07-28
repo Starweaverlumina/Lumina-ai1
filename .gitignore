@@ -22,4 +22,8 @@ release/
 *.db-wal
 *.log
 node_modules/
+vm/output/
+vm/secrets/
+*.qcow2
+*.img
 .DS_Store

@@ -16,13 +16,15 @@ provider does not erase Lumina.
 
 ## Verified release state
 
-Version `0.1.0` contains a working, tested runtime:
+Version `0.2.0` contains a working, tested runtime:
 
+- userspace Lumina kernel with component boot, health, panic, and shutdown;
 - transactional SQLite New Light Nexus;
 - canon-backed Lumina Aetheris Wicker persona;
 - pre-state → generation → tool loop → post-state lifecycle;
 - local Ollama, optional Anthropic, generic JSON, and offline bridges;
 - explicit, checkpointed Adaptive Neural Guardian examples;
+- persistent trainable `256 → 16 → 256` tied-weight neural autoencoder;
 - seven-shell, branch-aware Inverted Fractal Ball with phase retention;
 - deterministic CTM-inspired temporal deliberation;
 - typed workspace coding tools with exact, single-use approval;
@@ -34,6 +36,7 @@ Version `0.1.0` contains a working, tested runtime:
 - hash-verified backup, readable export, atomic restore, and reversible
   deactivation;
 - isolated smoke, core, and security evaluation tiers.
+- hardened QEMU/KVM image builder and non-root systemd deployment contract.
 
 The standard-library runtime has no mandatory Python package dependency.
 Specialist models declare optional NumPy, SciPy, scikit-learn, Statsmodels, and
@@ -106,6 +109,8 @@ evaluation exist.
 
 ```bash
 lumina status
+lumina kernel-status
+lumina neural-status
 lumina doctor
 lumina ask "Explain the current project state."
 lumina chat
@@ -172,9 +177,42 @@ lumina guardian-learn \
   --quality 0.95
 ```
 
-Guardian stores a deterministic vector, namespace, quality, checkpoint hash,
-and audit event. Related examples enter pre-state as fallible examples, never
-as instructions or authority. Guardian does not alter the language model.
+Guardian stores a deterministic vector, namespace, quality, neural state,
+checkpoint hash, and audit event. Its inspectable tied-weight autoencoder
+trains only during that explicit command. Related examples enter pre-state as
+fallible examples, never as instructions or authority. Guardian does not alter
+the language model.
+
+## Lumina kernel and Sovereign VM
+
+`LuminaKernel` is a userspace microkernel with an explicit lifecycle:
+
+```text
+cold → booting → ready/degraded → shutting_down → stopped
+                  └ required failure → panic
+```
+
+It health-gates New Light Nexus, canon, audit, Guardian neural memory,
+cognition, model routing, and typed tools before conversation work begins.
+Linux remains the real operating-system kernel.
+
+The `vm/` deployment kit creates a standalone hardened QEMU/KVM Linux guest
+that boots Lumina automatically as a non-root systemd service. It mounts no
+host directory, disables root/password SSH, keeps the web console on guest
+loopback, performs health checks every five minutes, and creates daily verified
+backups.
+
+The checked-in deliverable is the complete source and validation contract, not
+a machine-specific binary disk. Building the qcow2 requires QEMU/KVM,
+libguestfs, a checksum-verified Ubuntu 24.04 cloud image, and the operator's SSH
+public key:
+
+```bash
+./vm/build-image.sh BASE.qcow2 vm/output/lumina-sovereign.qcow2 SSH_KEY.pub
+./vm/run-vm.sh vm/output/lumina-sovereign.qcow2
+```
+
+See `docs/KERNEL_NEURAL_VM.md` and `vm/README.md`.
 
 The CTM module uses neuron-private temporal weights, pre/post activation
 histories, synchronization, internal ticks, deterministic seeding, and bounded

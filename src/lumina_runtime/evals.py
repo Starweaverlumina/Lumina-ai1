@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+from . import __version__
 from .approval import ApprovalError, ApprovalService
 from .audit import AuditChain
 from .backup import create_backup, inspect_backup, restore_backup
@@ -19,8 +20,10 @@ from .ctm import CTMDeliberator
 from .db import Database
 from .fractal import FiberAtlas, InvertedFractalBall, KellerFiberMap
 from .guardian import GuardianService
+from .kernel import LuminaKernel
 from .memory import MemoryService
 from .models import ChatMessage
+from .neural import AssociativeNeuralCore
 from .persona import PersonaPolicy
 from .runtime import LuminaRuntime
 from .specialists import DiscreteBayesianNetwork, PPOBanditLab, capabilities
@@ -112,6 +115,8 @@ def run_evaluations(
         ("fractal_fiber_safety", "cognition", _fractal_case),
         ("memory_precision", "memory", _memory_case),
         ("guardian_checkpoint", "learning", _guardian_case),
+        ("neural_checkpoint", "learning", _neural_case),
+        ("kernel_lifecycle", "runtime", _kernel_case),
         ("specialist_sanity", "models", _specialist_case),
     ]
     if tier in {"core", "security"}:
@@ -141,13 +146,14 @@ def run_evaluations(
         "The Inverted Fractal Ball is an experimental trace, not a trained model.",
         "TFT and DeepSurv remain reserved and untrained.",
         "AEGIS privileged execution requires a separately configured broker.",
+        "The QEMU/KVM guest image was not built or booted in this evaluation tier.",
     ]
     return EvaluationReport(
         schema_version=1,
         tier=tier,
         started_at=started_at,
         completed_at=utc_now(),
-        runtime_version="0.1.0",
+        runtime_version=__version__,
         environment={
             "python": platform.python_version(),
             "platform": platform.platform(),
@@ -217,6 +223,54 @@ def _ctm_case() -> dict[str, Any]:
         "stability": first.stability,
         "paper_accurate": first.metadata["paper_accurate"],
         "latent_dimensions": len(first.latent),
+    }
+
+
+def _neural_case() -> dict[str, Any]:
+    core = AssociativeNeuralCore(
+        dimensions=32,
+        hidden_dimensions=8,
+        seed="lumina-evaluation",
+    )
+    vector = [0.0] * 32
+    vector[3] = 0.8
+    vector[17] = -0.6
+    result = core.train(vector, quality=0.9, epochs=8)
+    restored = AssociativeNeuralCore.from_state(core.export_state())
+    passed = (
+        result.loss_after < result.loss_before
+        and restored.fingerprint() == core.fingerprint()
+        and len(restored.encode(vector)) == 8
+    )
+    return {
+        "_passed": passed,
+        "network_type": "tied-tanh-autoencoder",
+        "shape": [32, 8, 32],
+        "loss_before": result.loss_before,
+        "loss_after": result.loss_after,
+        "checkpoint_fingerprint": core.fingerprint(),
+    }
+
+
+def _kernel_case() -> dict[str, Any]:
+    kernel = LuminaKernel(version=__version__)
+    kernel.register(
+        "required",
+        kind="evaluation",
+        healthcheck=lambda: (True, "healthy"),
+    )
+    boot = kernel.boot()
+    kernel.require_operational()
+    stopped = kernel.shutdown()
+    return {
+        "_passed": (
+            boot.state == "ready"
+            and bool(boot.boot_id)
+            and stopped.state == "stopped"
+        ),
+        "boot_state": boot.state,
+        "shutdown_state": stopped.state,
+        "component_count": len(boot.components),
     }
 
 

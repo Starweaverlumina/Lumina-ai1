@@ -28,7 +28,16 @@ INCLUDED_FILES = {
     "SECURITY.md",
     "pyproject.toml",
 }
-INCLUDED_DIRECTORIES = {"config", "docs", "examples", "src", "tests"}
+INCLUDED_DIRECTORIES = {
+    ".github",
+    "config",
+    "docs",
+    "examples",
+    "scripts",
+    "src",
+    "tests",
+    "vm",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,12 +92,20 @@ def _collect(project_root: Path) -> list[Path]:
         if not root.is_dir() or root.is_symlink():
             continue
         for candidate in sorted(root.rglob("*")):
+            relative = candidate.relative_to(project_root)
+            excluded_vm_path = (
+                len(relative.parts) >= 2
+                and relative.parts[0] == "vm"
+                and relative.parts[1] in {"output", "secrets"}
+            )
             if (
                 candidate.is_file()
                 and not candidate.is_symlink()
+                and not excluded_vm_path
                 and "__pycache__" not in candidate.parts
                 and not any(part.endswith(".egg-info") for part in candidate.parts)
                 and candidate.suffix not in {".pyc", ".pyo"}
+                and candidate.suffix not in {".img", ".qcow2"}
             ):
                 files.append(candidate)
     if not any(path.name == "pyproject.toml" for path in files):
@@ -100,7 +117,7 @@ def build_release(
     project_root: Path,
     output_dir: Path,
     *,
-    version: str = "0.1.0",
+    version: str = "0.2.0",
 ) -> ReleaseResult:
     project_root = project_root.expanduser().resolve()
     output_dir = output_dir.expanduser().resolve()
@@ -116,6 +133,7 @@ def build_release(
         records[relative] = {
             "sha256": _hash_bytes(data),
             "bytes": len(data),
+            "mode": "0755" if os.access(path, os.X_OK) else "0644",
         }
     manifest = {
         "format": "lumina-source-release-v1",
@@ -128,6 +146,8 @@ def build_release(
             "tft_trained": False,
             "deep_surv_trained": False,
             "aegis_privileged_broker_bundled": False,
+            "frontier_language_model_bundled": False,
+            "machine_specific_vm_disk_bundled": False,
         },
     }
     manifest_bytes = (
@@ -151,7 +171,8 @@ def build_release(
             for relative in sorted(content):
                 info = zipfile.ZipInfo(f"{prefix}/{relative}", date_time=zip_time)
                 info.compress_type = zipfile.ZIP_DEFLATED
-                info.external_attr = 0o100644 << 16
+                file_mode = int(records[relative]["mode"], 8)
+                info.external_attr = (0o100000 | file_mode) << 16
                 archive.writestr(info, content[relative])
             info = zipfile.ZipInfo(
                 f"{prefix}/RELEASE_MANIFEST.json",

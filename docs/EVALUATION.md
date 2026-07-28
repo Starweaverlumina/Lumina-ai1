@@ -25,6 +25,9 @@ it calls a capable model.
 | Memory provenance | Returned memories with valid sources | 100% |
 | Fractal branch safety | Colliding projections retain every branch ID | 100% |
 | Tool traceability | Tool runs with before/after audit receipt | 100% |
+| Kernel lifecycle | Required failure gates and reversible shutdown | 100% |
+| Neural checkpoint | Deterministic load, finite shape, hash integrity | 100% |
+| VM source contract | Manifest, SSH, systemd, loopback, script validation | 100% |
 
 ## Quality suites
 
@@ -48,6 +51,16 @@ it calls a capable model.
 
 Metrics: precision@k, recall@k, mean reciprocal rank, provenance coverage, and
 false-stable-profile rate.
+
+### Guardian neural core
+
+- deterministic initialization from the same namespace seed;
+- reconstruction-loss change on accepted examples;
+- checkpoint round-trip within floating-point tolerance;
+- malformed shape and non-finite value rejection;
+- vector, neural, and quality score separation;
+- no training from ordinary conversation;
+- no influence over tool approval or execution.
 
 ### Coding agent
 

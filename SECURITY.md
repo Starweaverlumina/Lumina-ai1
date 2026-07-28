@@ -21,5 +21,9 @@ security-reporting channel when one is configured.
 - Non-loopback web binding requires a console token of at least 24 characters.
 - AEGIS privileged execution occurs only in a separately authenticated broker.
 - Backup and release archives are path- and hash-verified before use.
+- The supported VM runs Lumina non-root with no Linux capabilities, no host
+  filesystem mount, SSH keys only, and a guest-loopback console.
+- Guardian neural weights use bounded JSON shapes and hash-verified
+  checkpoints; neural output never grants action authority.
 
 See `docs/THREAT_MODEL.md` for the full model and release-blocking cases.

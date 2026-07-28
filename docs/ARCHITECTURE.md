@@ -14,7 +14,10 @@ to a trust boundary requires a recorded decision, tests, and a migration.
 
 ```mermaid
 flowchart TD
-    U["User / UI / CLI"] --> K["Lumina kernel"]
+    H["Host Linux"] --> V["QEMU/KVM guest"]
+    V --> L["Guest Linux kernel + systemd"]
+    L --> K["Lumina userspace kernel"]
+    U["User / UI / CLI"] --> K
     K --> M["New Light Nexus"]
     K --> F["Inverted Fractal Ball"]
     M --> F
@@ -57,8 +60,14 @@ bridge is selected.
 
 ### Lumina kernel
 
-The kernel owns orchestration and is the only component allowed to advance a
-session. It has no direct shell or root authority.
+The `LuminaKernel` userspace microkernel owns boot identity, component
+registration, health gates, operational state, panic handling, orchestration,
+and reversible shutdown. It is the only component allowed to advance a
+session. It has no direct shell, root, hardware, or hypervisor authority.
+
+Linux remains the operating-system kernel. The supported dedicated deployment
+runs Lumina as a non-root systemd service inside the hardened QEMU/KVM guest
+defined in `vm/`. See `KERNEL_NEURAL_VM.md`.
 
 ### New Light Nexus
 
@@ -95,9 +104,10 @@ Initial bridges are Ollama, Anthropic, generic HTTP, and offline.
 ### Adaptive Neural Guardian
 
 Guardian is an external associative-learning sidecar inside the process for the
-first release, behind a narrow interface. It can encode explicitly accepted
-examples, rank related context, checkpoint weights, verify an audit chain, and
-propose bounded changes.
+first release, behind a narrow interface. It encodes explicitly accepted
+examples, trains a bounded `256 → 16 → 256` tied-weight tanh autoencoder, ranks
+related context using separate vector/neural/quality signals, checkpoints
+inspectable JSON weights, and verifies the audit chain.
 
 It cannot alter the host model, grant capabilities, change architecture without
 separate approval, or claim consciousness.
@@ -196,6 +206,8 @@ identity is pinned. Recovery and audit paths remain independent of the model.
 2. Local model: Ollama bound to loopback.
 3. Optional cloud: Anthropic or a configured generic endpoint.
 4. Defensive integration: separate AEGIS broker on an authorized host.
+5. Sovereign VM: dedicated Linux guest, non-root systemd service, SSH-tunneled
+   loopback console, periodic health verification, and verified state backups.
 
 The local web server binds to `127.0.0.1` by default. Non-loopback binding
 requires explicit configuration and authentication.

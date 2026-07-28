@@ -31,6 +31,8 @@ class GuardianCTMTests(unittest.TestCase):
             quality=0.9,
         )
         self.assertEqual(result.example_count, 1)
+        self.assertLess(result.neural_loss_after, result.neural_loss_before)
+        self.assertTrue(result.neural_fingerprint)
         self.assertTrue(self.guardian.verify_checkpoint(result.checkpoint_id))
         recall = self.guardian.recall(
             workspace_id=self.workspace_id,
@@ -38,6 +40,13 @@ class GuardianCTMTests(unittest.TestCase):
             query="persistent continuity memory",
         )
         self.assertEqual(recall[0].interaction_id, result.interaction_id)
+        self.assertGreaterEqual(recall[0].neural_score, 0.0)
+        status = self.guardian.status(
+            self.workspace_id,
+            "project-lumina",
+        )
+        self.assertGreater(status["neural_core"]["training_steps"], 0)
+        self.assertTrue(status["neural_core"]["fingerprint"])
         self.assertTrue(self.audit.verify().valid)
 
     def test_guardian_namespaces_are_isolated(self) -> None:

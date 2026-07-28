@@ -1,0 +1,48 @@
+[Unit]
+Description=Project Lumina userspace kernel and local console
+Documentation=file:/opt/lumina/vm/README.md
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/opt/lumina/src/lumina_runtime/__main__.py
+
+[Service]
+Type=simple
+User=lumina
+Group=lumina
+WorkingDirectory=/srv/lumina-workspace
+EnvironmentFile=/etc/lumina/lumina.env
+Environment=PYTHONPATH=/opt/lumina/src
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m lumina_runtime serve
+ExecStartPre=/usr/bin/python3 -m lumina_runtime kernel-status
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=60s
+TimeoutStopSec=45s
+KillSignal=SIGINT
+UMask=0077
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/lib/lumina /srv/lumina-workspace
+
+[Install]
+WantedBy=multi-user.target

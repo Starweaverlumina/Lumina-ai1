@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily Project Lumina state backup
+
+[Timer]
+OnBootSec=15min
+OnCalendar=daily
+RandomizedDelaySec=15min
+Persistent=true
+Unit=lumina-backup.service
+
+[Install]
+WantedBy=timers.target

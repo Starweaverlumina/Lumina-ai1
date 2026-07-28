@@ -157,6 +157,22 @@
       "provenance": "Exact recovered Base44 specification."
     },
     {
+      "id": "system-lumina-kernel",
+      "name": "Lumina Kernel",
+      "layer": "software",
+      "status": "canonical",
+      "description": "A userspace microkernel that owns Lumina's component registration, boot identity, health gates, operational state, panic boundary, and reversible shutdown while Linux remains the operating-system kernel.",
+      "provenance": "Explicit 2026-07-28 user requirement plus tested LuminaKernel implementation."
+    },
+    {
+      "id": "system-lumina-sovereign-vm",
+      "name": "Lumina Sovereign VM",
+      "layer": "software",
+      "status": "canonical",
+      "description": "A dedicated hardened Linux virtual machine that boots Lumina as a non-root systemd service, keeps state inside the guest, exposes the console only through an SSH tunnel, and mounts no host filesystem by default.",
+      "provenance": "Explicit 2026-07-28 user requirement plus validated QEMU/KVM build contract; a binary guest image still requires an operator-supplied verified Linux base image and SSH public key."
+    },
+    {
       "id": "system-ctm",
       "name": "Continuous Thought Machine",
       "aliases": [
@@ -188,12 +204,21 @@
       "provenance": "Exact recovered parasitic_neural_system.py plus explicit user request."
     },
     {
+      "id": "system-adaptive-neural-guardian-provisional-2026-07-28",
+      "name": "Adaptive Neural Guardian",
+      "layer": "software",
+      "status": "historical",
+      "description": "Controlled external neural-memory design with bounded learning, isolated namespaces, approval-gated architecture proposals, persistent audit history, and non-pickle checkpoints.",
+      "provenance": "Exact release manifest and notes recovered; the claimed implementation archive is missing, so implementation claims are not yet independently verified."
+    },
+    {
       "id": "system-adaptive-neural-guardian",
       "name": "Adaptive Neural Guardian",
       "layer": "software",
-      "status": "provisional",
-      "description": "Controlled external neural-memory design with bounded learning, isolated namespaces, approval-gated architecture proposals, persistent audit history, and non-pickle checkpoints.",
-      "provenance": "Exact release manifest and notes recovered; the claimed implementation archive is missing, so implementation claims are not yet independently verified."
+      "status": "canonical",
+      "description": "Implemented external associative memory using deterministic text vectors and a persistent tied-weight tanh autoencoder. It trains only on explicitly reviewed interactions, contributes a fallible neural similarity signal to recall, and stores hash-verified checkpoints without changing language-model weights or granting action authority.",
+      "provenance": "Reconstructed from verified requirements and independently tested in Lumina Runtime v0.2.0.",
+      "supersedes": "system-adaptive-neural-guardian-provisional-2026-07-28"
     },
     {
       "id": "system-aegis",
@@ -330,6 +355,20 @@
       "status": "canonical",
       "statement": "The production runtime is local-first and useful without a live cloud model, with explicit bridges for optional providers.",
       "provenance": "Recovered Lumina v6.2 history and exact Base44 specification."
+    },
+    {
+      "id": "decision-kernel-vm-boundary",
+      "layer": "software",
+      "status": "canonical",
+      "statement": "Linux remains the trusted hardware and process kernel; Lumina owns a userspace microkernel and runs as a non-root service inside a dedicated hardened VM rather than receiving direct host or hypervisor authority.",
+      "provenance": "Explicit 2026-07-28 user requirement reconciled with least privilege and the tested v0.2.0 architecture."
+    },
+    {
+      "id": "decision-explicit-neural-learning",
+      "layer": "software",
+      "status": "canonical",
+      "statement": "Lumina's neural memory may train only from explicitly reviewed interactions, must checkpoint inspectable non-pickle weights, and may influence recall ranking but never permissions, source mutation, or claims of consciousness.",
+      "provenance": "Adaptive Neural Guardian safety contract and tested v0.2.0 implementation."
     },
     {
       "id": "decision-safe-evolution",

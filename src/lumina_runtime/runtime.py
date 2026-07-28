@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .bridges import (
     AnthropicBridge,
     BridgeRouter,
@@ -23,6 +25,7 @@ from .ctm import CTMDeliberator
 from .db import Database
 from .fractal import InvertedFractalBall
 from .guardian import GuardianService
+from .kernel import LuminaKernel
 from .memory import MemoryService
 from .models import ChatMessage, MemoryKind, Role, RuntimeReply
 from .persona import PersonaPolicy
@@ -74,12 +77,35 @@ class LuminaRuntime:
             self.fractal_ball,
         )
         self.router = router or self._default_router()
+        self.kernel = LuminaKernel(version=__version__)
+        self._register_kernel_components()
+        kernel_status = self.kernel.boot()
+        self.audit.append(
+            event_type="kernel_booted",
+            actor="lumina-kernel",
+            workspace_id=self.workspace_id,
+            payload={
+                "boot_id": kernel_status.boot_id,
+                "state": kernel_status.state,
+                "version": kernel_status.version,
+                "components": [
+                    {
+                        "name": item.name,
+                        "kind": item.kind,
+                        "required": item.required,
+                        "healthy": item.healthy,
+                    }
+                    for item in kernel_status.components
+                ],
+            },
+        )
 
     @classmethod
     def from_env(cls, base_dir: Path | None = None) -> "LuminaRuntime":
         return cls(Settings.from_env(base_dir))
 
     def create_session(self, title: str = "New conversation") -> str:
+        self.kernel.require_operational()
         session_id = self.database.create_session(self.workspace_id, title)
         self.database.add_event(
             workspace_id=self.workspace_id,
@@ -97,6 +123,7 @@ class LuminaRuntime:
         return session_id
 
     def respond(self, user_input: str, session_id: str | None = None) -> RuntimeReply:
+        self.kernel.require_operational()
         clean_input = user_input.strip()
         if not clean_input:
             raise ValueError("user input cannot be empty")
@@ -241,7 +268,8 @@ class LuminaRuntime:
 
     def status(self) -> dict[str, Any]:
         return {
-            "version": "0.1.0",
+            "version": __version__,
+            "kernel": self.kernel.status_dict(),
             "workspace_id": self.workspace_id,
             "persona": self.persona.name,
             "database": str(self.settings.database_path),
@@ -259,6 +287,21 @@ class LuminaRuntime:
                 for proposal in self.approvals.list_pending(self.workspace_id)
             ],
         }
+
+    def shutdown(self) -> dict[str, Any]:
+        if self.kernel.state.value in {"stopped", "cold"}:
+            return self.kernel.status_dict(probe=False)
+        self.audit.append(
+            event_type="kernel_shutdown_requested",
+            actor="lumina-runtime",
+            workspace_id=self.workspace_id,
+            payload={
+                "boot_id": self.kernel.status(probe=False).boot_id,
+                "reversible": True,
+                "data_deleted": False,
+            },
+        )
+        return asdict(self.kernel.shutdown())
 
     def guardian_learn(
         self,
@@ -472,6 +515,95 @@ class LuminaRuntime:
             ],
             preferred=self.settings.bridge,
         )
+
+    def _register_kernel_components(self) -> None:
+        self.kernel.register(
+            "new-light-nexus",
+            kind="state-store",
+            healthcheck=self._database_health,
+        )
+        self.kernel.register(
+            "lumina-canon",
+            kind="identity-policy",
+            healthcheck=lambda: (
+                bool(self.persona.name and self.persona.system_prompt()),
+                f"persona={self.persona.name}",
+            ),
+        )
+        self.kernel.register(
+            "audit-chain",
+            kind="integrity",
+            healthcheck=self._audit_health,
+        )
+        self.kernel.register(
+            "adaptive-neural-guardian",
+            kind="neural-memory",
+            healthcheck=self._guardian_health,
+        )
+        self.kernel.register(
+            "cognition",
+            kind="deliberation",
+            healthcheck=lambda: (
+                self.ctm is not None and self.fractal_ball is not None,
+                "CTM-inspired deliberator and Inverted Fractal Ball loaded",
+            ),
+        )
+        self.kernel.register(
+            "model-router",
+            kind="language-bridge",
+            healthcheck=self._bridge_health,
+        )
+        self.kernel.register(
+            "typed-tools",
+            kind="capability-boundary",
+            healthcheck=lambda: (
+                bool(self.tools.schemas()),
+                f"{len(self.tools.schemas())} typed tool schema(s)",
+            ),
+        )
+        self.kernel.register(
+            "aegis-adapter",
+            kind="external-defense-boundary",
+            required=False,
+            healthcheck=lambda: (
+                True,
+                f"configured={self.aegis.status().get('configured', False)}; "
+                "privileged execution remains external",
+            ),
+        )
+
+    def _database_health(self) -> tuple[bool, str]:
+        try:
+            with self.database.connect() as connection:
+                result = connection.execute("PRAGMA quick_check").fetchone()[0]
+        except sqlite3.Error:
+            return False, "SQLite quick_check failed"
+        healthy = str(result).lower() == "ok"
+        return healthy, f"SQLite quick_check={result}"
+
+    def _guardian_health(self) -> tuple[bool, str]:
+        status = self.guardian.status(
+            self.workspace_id,
+            "project-lumina",
+        )
+        checkpoint_valid = status.get("checkpoint_valid")
+        neural = status["neural_core"]
+        healthy = checkpoint_valid is not False
+        return (
+            healthy,
+            f"{neural['network_type']}; "
+            f"steps={neural['training_steps']}; "
+            f"checkpoint_valid={checkpoint_valid}",
+        )
+
+    def _audit_health(self) -> tuple[bool, str]:
+        verification = self.audit.verify()
+        return verification.valid, verification.reason
+
+    def _bridge_health(self) -> tuple[bool, str]:
+        health = self.router.health()
+        available = [item.name for item in health if item.available]
+        return bool(available), "available=" + ",".join(available)
 
     @staticmethod
     def _title(user_input: str) -> str:

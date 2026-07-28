@@ -53,7 +53,7 @@ class LuminaHTTPServer(ThreadingHTTPServer):
 
 
 class LuminaHandler(BaseHTTPRequestHandler):
-    server_version = "LuminaConsole/0.1"
+    server_version = "LuminaConsole/0.2"
 
     @property
     def runtime(self):
@@ -387,3 +387,4 @@ def serve(runtime: Any, *, host: str = "127.0.0.1", port: int = 8765) -> None:
         print("\nLumina console stopped.")
     finally:
         server.server_close()
+        runtime.shutdown()
