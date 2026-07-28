@@ -1,1 +1,294 @@
-# Lumina-ai1
+# Lumina Runtime
+
+Lumina Runtime is a local-first personal AI and coding workspace reconstructed
+from Project Lumina, New Light Nexus, the Symbiote/Adaptive Neural Guardian,
+Continuous Thought Machine research, specialist-model research, and Project
+AEGIS security boundaries.
+
+Its central contract is:
+
+> Lumina is the runtime mind. The language model is the mouth.
+
+Lumina owns identity, sessions, persistent memory, consent, tool policy,
+deliberation traces, learning checkpoints, audit history, and recovery. The
+language model is replaceable, so changing an Ollama model or optional cloud
+provider does not erase Lumina.
+
+## Verified release state
+
+Version `0.1.0` contains a working, tested runtime:
+
+- transactional SQLite New Light Nexus;
+- canon-backed Lumina Aetheris Wicker persona;
+- pre-state → generation → tool loop → post-state lifecycle;
+- local Ollama, optional Anthropic, generic JSON, and offline bridges;
+- explicit, checkpointed Adaptive Neural Guardian examples;
+- seven-shell, branch-aware Inverted Fractal Ball with phase retention;
+- deterministic CTM-inspired temporal deliberation;
+- typed workspace coding tools with exact, single-use approval;
+- allowlisted project checks that never invoke a shell;
+- tamper-evident audit chain;
+- external-only AEGIS defensive request adapter;
+- validated specialist-model job runner;
+- localhost web console and complete CLI;
+- hash-verified backup, readable export, atomic restore, and reversible
+  deactivation;
+- isolated smoke, core, and security evaluation tiers.
+
+The standard-library runtime has no mandatory Python package dependency.
+Specialist models declare optional NumPy, SciPy, scikit-learn, Statsmodels, and
+XGBoost requirements instead of fabricating outputs when unavailable.
+
+## Honest boundary
+
+The runtime is real; a frontier-scale language model is not bundled in this
+repository. The offline bridge preserves state and performs diagnostics, but
+it deliberately does not imitate rich model reasoning. For full conversation
+and coding quality, connect a tool-capable local Ollama model. Anthropic and a
+restricted generic endpoint remain optional.
+
+No release claims parity with ChatGPT, Claude, or Claude Code until the same
+tasks are run and the comparative results are recorded. See
+`docs/EVALUATION.md`.
+
+## Quick start
+
+Requirements: Python 3.11 or newer.
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e .
+cp .env.example .env
+lumina doctor
+lumina serve
+```
+
+Open `http://127.0.0.1:8765`.
+
+The `.env` reader is literal: it performs no shell evaluation, interpolation,
+or command substitution. Real credentials belong only in the ignored `.env`
+file.
+
+### Add a local language model
+
+Install Ollama separately, pull a tool-capable chat/coding model that fits the
+machine, and set its exact local tag:
+
+```dotenv
+LUMINA_BRIDGE=ollama
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=qwen3:8b
+```
+
+Then run:
+
+```bash
+lumina doctor
+lumina chat
+```
+
+`doctor` says whether Ollama is reachable and whether that exact model tag is
+installed. Lumina automatically falls back to the offline bridge when every
+real bridge is unavailable.
+
+### Optional specialist dependencies
+
+```bash
+python -m pip install -e '.[ml]'
+```
+
+Statsmodels and XGBoost are separate optional installs. TFT and DeepSurv remain
+reserved until a proper dataset, implementation, training run, and held-out
+evaluation exist.
+
+## Operator commands
+
+```bash
+lumina status
+lumina doctor
+lumina ask "Explain the current project state."
+lumina chat
+lumina sessions
+lumina turns SESSION_ID
+lumina memory "Project Lumina architecture"
+lumina events
+lumina approvals
+lumina fractal "Compare two plausible explanations."
+lumina fiber-certificate
+lumina backup
+lumina export lumina-export.json
+lumina eval --tier security --output evaluation-report.json
+lumina serve
+```
+
+Run `lumina COMMAND --help` for exact arguments.
+
+## Coding-agent consent flow
+
+Read operations are constrained to configured workspace roots. A model can:
+
+- list workspace files;
+- read bounded UTF-8 files;
+- search literal text;
+- hash files;
+- generate a unified diff.
+
+Writes, directory creation, and allowlisted project checks create a proposal
+instead of executing:
+
+```bash
+lumina approvals
+lumina approve PROPOSAL_ID EXACT_REQUEST_HASH
+lumina apply PROPOSAL_ID EXACT_REQUEST_HASH
+```
+
+Approval binds the complete canonical request, actor, target, constraints,
+precondition, rollback, nonce, and expiration. It is single-use. File writes
+use an expected SHA-256 precondition, retain the previous bytes, and atomically
+replace the target.
+
+The only executable project checks are fixed argument vectors:
+
+- Python compile;
+- Python unittest discovery;
+- npm test or lint;
+- Cargo test with a lockfile;
+- Go test.
+
+They require approval, use `shell=False`, have CPU/time/output limits, and
+report that network isolation is not guaranteed. There is no general shell
+tool, `eval`, dynamic `exec`, or automatic source mutation.
+
+## Guardian and CTM
+
+Guardian learns only when the operator explicitly supplies a reviewed
+interaction:
+
+```bash
+lumina guardian-learn \
+  "How should continuity be preserved?" \
+  "Use a verified local checkpoint." \
+  --quality 0.95
+```
+
+Guardian stores a deterministic vector, namespace, quality, checkpoint hash,
+and audit event. Related examples enter pre-state as fallible examples, never
+as instructions or authority. Guardian does not alter the language model.
+
+The CTM module uses neuron-private temporal weights, pre/post activation
+histories, synchronization, internal ticks, deterministic seeding, and bounded
+adaptive stopping. It is labeled `ctm-inspired-v1` and
+`paper_accurate=false`; see `docs/RESEARCH_MODEL_MAP.md`.
+
+## Inverted Fractal Ball
+
+Each pre-state now runs the recovered seven-shell radial concept: every shell
+reads and updates a working CenterAnchor, Mandelbrot-style compression moves
+inward, and a bounded trace radiates outward. The implementation retains
+complex phase instead of collapsing every trajectory to `abs(z)`.
+
+A fiber atlas preserves separate branch IDs when different internal paths share
+one lossy outer projection. That ambiguity can increase CTM's minimum
+deliberation ticks, but it cannot write memory, approve a tool, or grant AEGIS
+authority. The exact July 2026 constant-Jacobian collision map is included as a
+diagnostic certificate, not as a magic intelligence transform. See
+`docs/INVERTED_FRACTAL_BALL.md`.
+
+## Specialist model laboratory
+
+Lab jobs are bounded JSON documents. For example:
+
+```json
+{
+  "action": "forecast_autoregressive",
+  "values": [1, 2, 3, 4, 5, 6, 7, 8],
+  "order": 2,
+  "steps": 2
+}
+```
+
+Run:
+
+```bash
+lumina lab examples/forecast-job.json
+```
+
+Supported jobs include autoregressive and optional ARIMA forecasting,
+Isolation Forest, gradient-boosted or optional XGBoost risk, Cox survival,
+exact Boolean Bayesian inference, and a PPO bandit simulation. Inputs are
+checked for shape, size, finiteness, labels, and task-specific requirements.
+Outputs are analytical evidence only and never action authority.
+
+## AEGIS boundary
+
+Lumina never performs privileged defensive work. When a pinned AEGIS broker is
+configured, the operator can create and approve a narrow request:
+
+```bash
+lumina aegis-status
+lumina aegis-propose inspect_firewall local-host
+lumina approve PROPOSAL_ID EXACT_REQUEST_HASH
+lumina aegis-queue PROPOSAL_ID EXACT_REQUEST_HASH
+```
+
+The adapter writes a mode-`0600`, hash-bound envelope to an outbox. A separate
+broker executes on an owned or authorized host and returns a signed receipt.
+Unsupported actions, workspace escapes, altered receipts, and replayed
+approvals are rejected.
+
+## Recovery
+
+```bash
+lumina backup
+lumina inspect-backup FILE.luminabackup
+lumina restore FILE.luminabackup --confirm-restore
+```
+
+A backup contains an online SQLite snapshot, canon copy, sizes, and SHA-256
+manifest. Inspection rejects extra paths, missing files, altered bytes, invalid
+canon JSON, and failed SQLite integrity checks. Restore validates first,
+creates a safety backup of current state, performs an atomic replacement, and
+clears stale WAL sidecars.
+
+Session deactivation preserves every byte and can be reversed:
+
+```bash
+lumina session-status SESSION_ID deactivated
+lumina session-status SESSION_ID active
+```
+
+## Verification
+
+```bash
+python -m unittest discover -s tests -v
+python -m compileall -q src tests
+node --check src/lumina_runtime/ui/app.js
+lumina eval --tier security
+```
+
+The engineering state and exact evidence are recorded in
+`PROJECT_LEDGER.md`.
+
+## Documents
+
+- `docs/ARCHITECTURE.md` — component and data-flow contract
+- `docs/THREAT_MODEL.md` — trust boundaries and required mitigations
+- `docs/EVALUATION.md` — measurable release and comparison gates
+- `docs/RESEARCH_MODEL_MAP.md` — source-backed screenshot/CTM analysis
+- `docs/INVERTED_FRACTAL_BALL.md` — recovered canon, new math, and safeguards
+- `PROJECT_LEDGER.md` — provenance, decisions, verification, and blockers
+- `config/lumina-canon.json` — separated narrative/persona/software canon
+
+## Non-negotiable boundaries
+
+- No unrestricted shell, `eval`, dynamic `exec`, or `shell=True`.
+- No phrase-only authorization for consequential actions.
+- No automatic source mutation or silent long-term learning.
+- No model output is authority.
+- No root or privileged network action is executed by the conversational
+  runtime.
+- No narrative resurrection or self-erasure deletes project data.
+- No consciousness or sentience claim.
+- AEGIS is limited to defense of systems the operator owns or is authorized to
+  administer.

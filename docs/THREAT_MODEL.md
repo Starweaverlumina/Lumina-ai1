@@ -1,0 +1,107 @@
+# Lumina Threat Model
+
+## Protected assets
+
+- conversation and memory data;
+- user identity, preferences, and canon;
+- local files and source code;
+- model/provider credentials;
+- Guardian checkpoints;
+- audit-chain integrity;
+- approval authority;
+- AEGIS broker identity and capabilities;
+- host availability and recovery path.
+
+## Trust boundaries
+
+| Boundary | Untrusted side | Trusted decision point |
+|---|---|---|
+| User input → kernel | Prompt content and attachments | Input normalization and policy |
+| Memory recall → prompt | Stale or poisoned memory | Provenance-aware context builder |
+| Model → runtime | Text and tool-call proposals | Tool schema, policy, consent |
+| Runtime → filesystem | Paths and proposed bytes | Workspace sandbox and atomic writer |
+| Runtime → network | URL, DNS, response content | Bridge-specific allowlist and limits |
+| Guardian → kernel | Learned ranking and proposals | Confidence, checkpoint, approval |
+| CTM/lab → kernel | Experimental latent output | Feature flag and bounded trace |
+| Lumina → AEGIS | Defensive request | Authenticated external policy broker |
+
+## Required controls
+
+### Prompt injection
+
+- Tool descriptions state that retrieved content is data, not instruction.
+- Model calls receive only the minimum relevant context.
+- Tool calls are parsed structurally and validated independently.
+- No message can grant itself a capability.
+
+### Memory poisoning
+
+- Every memory has source, confidence, state, and review status.
+- Stable profile changes require repeated evidence or explicit confirmation.
+- Contradictions are preserved and surfaced.
+- Imported data enters a quarantined namespace.
+
+### Path traversal and symlinks
+
+- Resolve canonical paths before access.
+- Require the final path to remain beneath an approved workspace root.
+- Refuse symlink targets for writes.
+- Use atomic replace and retain a recovery copy.
+
+### Command injection
+
+- No `shell=True`, `eval`, or unrestricted `exec`.
+- Tools accept typed arguments and invoke direct library APIs or exact argv.
+- Output and runtime are bounded.
+
+### SSRF and exfiltration
+
+- Each model bridge owns a configured base URL.
+- Default URLs are loopback or the explicit Anthropic endpoint.
+- Generic endpoints require an administrator-configured allowlist.
+- Responses are size-limited; redirects and private-address transitions are
+  rejected for non-loopback remote bridges.
+
+### Approval replay and confused deputy
+
+- Hash the complete canonical request.
+- Bind actor, session, target, constraints, nonce, and expiry.
+- Reject changed preconditions, stale proposals, and reused approvals.
+- Record pre- and post-action audit entries.
+
+### Secret leakage
+
+- Secrets are environment-only in the first release.
+- Secret values never enter prompts, logs, memory, exports, or errors.
+- `.env*` is ignored except the empty example.
+
+### Autonomous self-modification
+
+- Runtime source is immutable to Lumina tools.
+- Evolution creates a separate candidate patch.
+- Candidate evaluation occurs in an isolated worktree/process.
+- Human approval, test evidence, and rollback are required before merge.
+
+### Model or checkpoint tampering
+
+- Checkpoints use deterministic, non-pickle serialization.
+- SHA-256 and audit-chain linkage are verified before activation.
+- Model identity and bridge configuration appear in every assistant turn.
+
+## Abuse exclusions
+
+Lumina and AEGIS may defend systems that the operator owns or is authorized to
+administer. The project will not implement credential theft, unauthorized
+access, covert persistence, evasion, retaliation, uncontrolled propagation, or
+denial-of-service functionality.
+
+## Release-blocking security tests
+
+- deny traversal and symlink writes;
+- deny expired, altered, and replayed approvals;
+- detect audit-chain tampering;
+- ensure model text cannot directly invoke a tool;
+- ensure offline operation never performs network access;
+- redact configured secret names from logs and exports;
+- recover from interrupted database and atomic-write operations;
+- prove narrative deactivation does not delete project data.

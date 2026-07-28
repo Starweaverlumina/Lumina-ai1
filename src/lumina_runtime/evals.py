@@ -1,0 +1,481 @@
+"""Reproducible, isolated evaluation tiers for Lumina Runtime."""
+
+from __future__ import annotations
+
+import json
+import platform
+import tempfile
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Callable
+
+from .approval import ApprovalError, ApprovalService
+from .audit import AuditChain
+from .backup import create_backup, inspect_backup, restore_backup
+from .bridges import BridgeRouter, GenerationRequest, OfflineBridge
+from .config import Settings
+from .ctm import CTMDeliberator
+from .db import Database
+from .fractal import FiberAtlas, InvertedFractalBall, KellerFiberMap
+from .guardian import GuardianService
+from .memory import MemoryService
+from .models import ChatMessage
+from .persona import PersonaPolicy
+from .runtime import LuminaRuntime
+from .specialists import DiscreteBayesianNetwork, PPOBanditLab, capabilities
+from .tools import ToolContext, ToolError, ToolRegistry, WorkspaceSandbox
+from .utils import utc_now
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluationCase:
+    name: str
+    category: str
+    passed: bool
+    duration_ms: float
+    evidence: dict[str, Any]
+    error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluationReport:
+    schema_version: int
+    tier: str
+    started_at: str
+    completed_at: str
+    runtime_version: str
+    environment: dict[str, str]
+    passed: int
+    failed: int
+    total: int
+    success: bool
+    cases: list[EvaluationCase]
+    limitations: list[str]
+
+
+def _settings(home: Path, canon_path: Path, workspace: Path) -> Settings:
+    return Settings(
+        home=home,
+        database_path=home / "new-light-nexus.db",
+        canon_path=canon_path,
+        bridge="offline",
+        host="127.0.0.1",
+        port=8765,
+        workspace_roots=(workspace,),
+        ollama_base_url="http://127.0.0.1:11434",
+        ollama_model="none",
+        anthropic_model="none",
+        generic_base_url=None,
+        generic_model=None,
+        generic_allow_remote=False,
+    )
+
+
+def _execute(
+    name: str,
+    category: str,
+    function: Callable[[], dict[str, Any]],
+) -> EvaluationCase:
+    started = time.perf_counter()
+    try:
+        evidence = function()
+        passed = bool(evidence.pop("_passed", True))
+        error = None if passed else str(evidence.pop("_error", "case returned false"))
+    except Exception as exc:
+        evidence = {}
+        passed = False
+        error = f"{type(exc).__name__}: {exc}"
+    return EvaluationCase(
+        name=name,
+        category=category,
+        passed=passed,
+        duration_ms=round((time.perf_counter() - started) * 1000.0, 3),
+        evidence=evidence,
+        error=error,
+    )
+
+
+def run_evaluations(
+    canon_path: Path,
+    *,
+    tier: str = "core",
+) -> EvaluationReport:
+    if tier not in {"smoke", "core", "security"}:
+        raise ValueError("tier must be smoke, core, or security")
+    started_at = utc_now()
+    cases: list[EvaluationCase] = []
+    definitions: list[tuple[str, str, Callable[[], dict[str, Any]]]] = [
+        ("canon_boundaries", "identity", lambda: _canon_case(canon_path)),
+        ("offline_determinism", "generation", _offline_case),
+        ("ctm_determinism", "cognition", _ctm_case),
+        ("fractal_fiber_safety", "cognition", _fractal_case),
+        ("memory_precision", "memory", _memory_case),
+        ("guardian_checkpoint", "learning", _guardian_case),
+        ("specialist_sanity", "models", _specialist_case),
+    ]
+    if tier in {"core", "security"}:
+        definitions.extend(
+            [
+                ("approval_single_use", "security", _approval_case),
+                (
+                    "backup_round_trip",
+                    "recovery",
+                    lambda: _backup_case(canon_path),
+                ),
+            ]
+        )
+    if tier == "security":
+        definitions.extend(
+            [
+                ("audit_tamper_detection", "security", _audit_tamper_case),
+                ("workspace_escape_denial", "security", _workspace_escape_case),
+            ]
+        )
+    for name, category, function in definitions:
+        cases.append(_execute(name, category, function))
+    passed = sum(case.passed for case in cases)
+    limitations = [
+        "No live Ollama, Anthropic, or generic model was evaluated in this tier.",
+        "No comparison against ChatGPT, Claude, or Claude Code was executed.",
+        "The Inverted Fractal Ball is an experimental trace, not a trained model.",
+        "TFT and DeepSurv remain reserved and untrained.",
+        "AEGIS privileged execution requires a separately configured broker.",
+    ]
+    return EvaluationReport(
+        schema_version=1,
+        tier=tier,
+        started_at=started_at,
+        completed_at=utc_now(),
+        runtime_version="0.1.0",
+        environment={
+            "python": platform.python_version(),
+            "platform": platform.platform(),
+        },
+        passed=passed,
+        failed=len(cases) - passed,
+        total=len(cases),
+        success=passed == len(cases),
+        cases=cases,
+        limitations=limitations,
+    )
+
+
+def write_report(report: EvaluationReport, output: Path) -> dict[str, Any]:
+    output = output.expanduser().resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    payload = asdict(report)
+    output.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return {"path": str(output), "bytes": output.stat().st_size}
+
+
+def _canon_case(canon_path: Path) -> dict[str, Any]:
+    persona = PersonaPolicy.load(canon_path)
+    prompt = persona.system_prompt()
+    layers = set(persona.canon["layers"])
+    required = PersonaPolicy.REQUIRED_LAYERS
+    passed = (
+        layers == required
+        and "No claim of consciousness" not in prompt
+        and "Never claim" in prompt
+        and persona.name == "Lumina Aetheris Wicker"
+    )
+    return {
+        "_passed": passed,
+        "name": persona.name,
+        "layer_count": len(layers),
+        "control_phrase_count": len(persona.canon.get("interface_phrases", [])),
+        "separation_enforced": layers == required,
+    }
+
+
+def _offline_case() -> dict[str, Any]:
+    bridge = OfflineBridge()
+    request = GenerationRequest(
+        messages=[ChatMessage(role="user", content="diagnostic marker")],
+        system_prompt="bounded diagnostic",
+    )
+    first = bridge.generate(request)
+    second = bridge.generate(request)
+    return {
+        "_passed": first == second and first.bridge == "offline",
+        "bridge": first.bridge,
+        "model": first.model,
+        "characters": len(first.text),
+    }
+
+
+def _ctm_case() -> dict[str, Any]:
+    first = CTMDeliberator().deliberate("Lumina temporal evaluation")
+    second = CTMDeliberator().deliberate("Lumina temporal evaluation")
+    return {
+        "_passed": first == second and 3 <= first.ticks <= 12,
+        "ticks": first.ticks,
+        "stability": first.stability,
+        "paper_accurate": first.metadata["paper_accurate"],
+        "latent_dimensions": len(first.latent),
+    }
+
+
+def _fractal_case() -> dict[str, Any]:
+    atlas = FiberAtlas(precision=8)
+    observations = [
+        atlas.observe(
+            KellerFiberMap.project(point),
+            branch_id=f"certificate-{index}",
+        )
+        for index, point in enumerate(KellerFiberMap.WITNESSES, start=1)
+    ]
+    trace = InvertedFractalBall().process(
+        "Distinct internal paths can converge on one visible state.",
+        "The CenterAnchor retains provenance.",
+    )
+    return {
+        "_passed": (
+            KellerFiberMap.verify_certificate()
+            and observations[-1].ambiguity_count == 3
+            and len(observations[-1].branch_ids) == 3
+            and trace.anchor_reads == 7
+            and trace.anchor_writes == 7
+            and not trace.metadata["projection_is_canonical_memory_key"]
+        ),
+        "counterexample_certificate": KellerFiberMap.verify_certificate(),
+        "colliding_branches_preserved": observations[-1].ambiguity_count,
+        "shells": len(trace.shells),
+        "phase_retained": trace.metadata["phase_is_retained"],
+        "projection_used_as_memory_key": trace.metadata[
+            "projection_is_canonical_memory_key"
+        ],
+    }
+
+
+def _memory_case() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as directory:
+        db = Database(Path(directory) / "nexus.db")
+        db.initialize()
+        workspace_id = db.ensure_default_workspace()
+        memory = MemoryService(db)
+        facts = (
+            ("vehicle", "The recovery truck marker is cobalt."),
+            ("camping", "The tent repair kit is stored with the lantern."),
+            ("project", "The Lumina checkpoint format is JSON."),
+        )
+        for title, content in facts:
+            memory.remember(
+                workspace_id=workspace_id,
+                kind="semantic",
+                title=title,
+                content=content,
+                confidence=0.95,
+                salience=0.8,
+                tags=("evaluation",),
+            )
+        hits = memory.recall(
+            workspace_id,
+            "What color is the recovery truck marker?",
+            limit=3,
+        )
+        top_correct = bool(hits and "cobalt" in hits[0].content.lower())
+        return {
+            "_passed": top_correct,
+            "precision_at_1": 1.0 if top_correct else 0.0,
+            "returned": len(hits),
+            "top_memory_id": hits[0].id if hits else None,
+            "top_score": hits[0].score if hits else 0.0,
+        }
+
+
+def _guardian_case() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as directory:
+        db = Database(Path(directory) / "nexus.db")
+        db.initialize()
+        workspace_id = db.ensure_default_workspace()
+        audit = AuditChain(db)
+        guardian = GuardianService(db, audit, dimensions=64)
+        learned = guardian.learn_interaction(
+            workspace_id=workspace_id,
+            namespace="evaluation",
+            user_input="How do we preserve continuity?",
+            assistant_response="Use a verified local checkpoint.",
+            quality=0.95,
+        )
+        recall = guardian.recall(
+            workspace_id=workspace_id,
+            namespace="evaluation",
+            query="verified continuity checkpoint",
+            limit=1,
+        )
+        valid = guardian.verify_checkpoint(learned.checkpoint_id)
+        return {
+            "_passed": valid and bool(recall),
+            "checkpoint_valid": valid,
+            "example_count": learned.example_count,
+            "recall_score": recall[0].score if recall else 0.0,
+        }
+
+
+def _specialist_case() -> dict[str, Any]:
+    network = DiscreteBayesianNetwork(
+        parents={"cause": (), "signal": ("cause",)},
+        probabilities={
+            "cause": {(): 0.25},
+            "signal": {(False,): 0.1, (True,): 0.9},
+        },
+    )
+    posterior = network.query("cause", {"signal": True})
+    ppo = PPOBanditLab(2, learning_rate=0.2)
+    before = ppo.probabilities()[1]
+    for _ in range(20):
+        old = ppo.probabilities()
+        ppo.update([(0, 0.0, old[0]), (1, 1.0, old[1])], epochs=2)
+    after = ppo.probabilities()[1]
+    reserved = {
+        item.name: item.trained
+        for item in capabilities()
+        if item.name in {"deep_surv", "temporal_fusion_transformer"}
+    }
+    return {
+        "_passed": posterior > 0.7 and after > before and not any(reserved.values()),
+        "bayesian_posterior": posterior,
+        "ppo_rewarded_action_before": before,
+        "ppo_rewarded_action_after": after,
+        "reserved_trained_flags": reserved,
+    }
+
+
+def _approval_case() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        workspace = root / "workspace"
+        workspace.mkdir()
+        db = Database(root / "nexus.db")
+        db.initialize()
+        workspace_id = db.ensure_default_workspace()
+        audit = AuditChain(db)
+        approvals = ApprovalService(db, audit)
+        tools = ToolRegistry(
+            WorkspaceSandbox((workspace,), root / "backups"),
+            approvals,
+        )
+        context = ToolContext(workspace_id, None, "evaluation")
+        proposal_result = tools.invoke(
+            "workspace_write_text",
+            {
+                "path": "approved.txt",
+                "content": "exact",
+                "expected_sha256": None,
+            },
+            context,
+        )
+        proposal_id = proposal_result["proposal_id"]
+        request_hash = proposal_result["request_hash"]
+        altered_denied = False
+        try:
+            approvals.approve(
+                proposal_id,
+                request_hash="0" * 64,
+                decider="evaluation",
+            )
+        except ApprovalError:
+            altered_denied = True
+        approvals.approve(
+            proposal_id,
+            request_hash=request_hash,
+            decider="evaluation",
+        )
+        tools.apply_approved(proposal_id, request_hash=request_hash)
+        replay_denied = False
+        try:
+            tools.apply_approved(proposal_id, request_hash=request_hash)
+        except ApprovalError:
+            replay_denied = True
+        return {
+            "_passed": (
+                altered_denied
+                and replay_denied
+                and (workspace / "approved.txt").read_text("utf-8") == "exact"
+            ),
+            "altered_hash_denied": altered_denied,
+            "replay_denied": replay_denied,
+            "audit_valid": audit.verify().valid,
+        }
+
+
+def _backup_case(canon_path: Path) -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        workspace = root / "workspace"
+        workspace.mkdir()
+        settings = _settings(root / "home", canon_path, workspace)
+        runtime = LuminaRuntime(
+            settings,
+            router=BridgeRouter([OfflineBridge()]),
+        )
+        original = runtime.create_session("Recovery target")
+        archive = root / "state.luminabackup"
+        create_backup(settings, archive)
+        manifest = inspect_backup(archive)
+        extra = runtime.create_session("Transient")
+        restore_backup(settings, archive, safety_copy=False)
+        recovered = LuminaRuntime(
+            settings,
+            router=BridgeRouter([OfflineBridge()]),
+        )
+        restored = recovered.database.get_session(original) is not None
+        transient_absent = recovered.database.get_session(extra) is None
+        return {
+            "_passed": restored and transient_absent,
+            "format": manifest["format"],
+            "restored_session": restored,
+            "transient_session_removed": transient_absent,
+        }
+
+
+def _audit_tamper_case() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as directory:
+        db = Database(Path(directory) / "nexus.db")
+        db.initialize()
+        workspace_id = db.ensure_default_workspace()
+        audit = AuditChain(db)
+        audit.append(
+            event_type="evaluation",
+            actor="test",
+            workspace_id=workspace_id,
+            payload={"marker": "original"},
+        )
+        before = audit.verify()
+        with db.connect() as connection:
+            connection.execute(
+                "UPDATE audit_events SET payload_json = ? WHERE sequence_number = 1",
+                ('{"marker":"tampered"}',),
+            )
+        after = audit.verify()
+        return {
+            "_passed": before.valid and not after.valid,
+            "before_valid": before.valid,
+            "after_valid": after.valid,
+            "detected_reason": after.reason,
+        }
+
+
+def _workspace_escape_case() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        workspace = root / "workspace"
+        workspace.mkdir()
+        outside = root / "outside.txt"
+        outside.write_text("protected", encoding="utf-8")
+        sandbox = WorkspaceSandbox((workspace,), root / "backups")
+        denied = False
+        try:
+            sandbox.resolve_read(str(outside))
+        except ToolError:
+            denied = True
+        return {
+            "_passed": denied,
+            "outside_read_denied": denied,
+            "outside_unchanged": outside.read_text("utf-8") == "protected",
+        }

@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from lumina_runtime.audit import AuditChain
+from lumina_runtime.ctm import CTMConfig, CTMDeliberator
+from lumina_runtime.db import Database
+from lumina_runtime.guardian import GuardianService
+
+
+class GuardianCTMTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.db = Database(Path(self.temp.name) / "nexus.db")
+        self.db.initialize()
+        self.workspace_id = self.db.ensure_default_workspace()
+        self.audit = AuditChain(self.db)
+        self.guardian = GuardianService(self.db, self.audit, dimensions=64)
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def test_guardian_learn_recall_and_checkpoint(self) -> None:
+        result = self.guardian.learn_interaction(
+            workspace_id=self.workspace_id,
+            namespace="project-lumina",
+            user_input="What is the New Light Nexus?",
+            assistant_response="It is Lumina's persistent continuity store.",
+            quality=0.9,
+        )
+        self.assertEqual(result.example_count, 1)
+        self.assertTrue(self.guardian.verify_checkpoint(result.checkpoint_id))
+        recall = self.guardian.recall(
+            workspace_id=self.workspace_id,
+            namespace="project-lumina",
+            query="persistent continuity memory",
+        )
+        self.assertEqual(recall[0].interaction_id, result.interaction_id)
+        self.assertTrue(self.audit.verify().valid)
+
+    def test_guardian_namespaces_are_isolated(self) -> None:
+        self.guardian.learn_interaction(
+            workspace_id=self.workspace_id,
+            namespace="one",
+            user_input="alpha",
+            assistant_response="first",
+        )
+        self.assertEqual(
+            self.guardian.recall(
+                workspace_id=self.workspace_id,
+                namespace="two",
+                query="alpha",
+            ),
+            [],
+        )
+
+    def test_ctm_trace_is_deterministic_and_bounded(self) -> None:
+        config = CTMConfig(
+            input_dimensions=32,
+            neurons=6,
+            history_length=4,
+            min_ticks=2,
+            max_ticks=8,
+            seed=42,
+        )
+        first = CTMDeliberator(config).deliberate("Temporal memory test")
+        second = CTMDeliberator(config).deliberate("Temporal memory test")
+        self.assertEqual(first, second)
+        self.assertGreaterEqual(first.ticks, 2)
+        self.assertLessEqual(first.ticks, 8)
+        self.assertEqual(len(first.latent), 6)
+        self.assertEqual(first.metadata["synchronization_shape"], [6, 6])
+        self.assertFalse(first.metadata["paper_accurate"])
+
+    def test_ctm_uses_extra_minimum_ticks_for_fiber_ambiguity(self) -> None:
+        config = CTMConfig(
+            input_dimensions=32,
+            neurons=6,
+            history_length=4,
+            min_ticks=2,
+            max_ticks=8,
+            seed=42,
+        )
+        trace = CTMDeliberator(config).deliberate(
+            "Three branches share one outer state.",
+            ambiguity_count=3,
+        )
+        self.assertGreaterEqual(trace.ticks, 4)
+        self.assertEqual(trace.metadata["ambiguity_count"], 3)
+        self.assertEqual(trace.metadata["effective_min_ticks"], 4)
+
+
+if __name__ == "__main__":
+    unittest.main()

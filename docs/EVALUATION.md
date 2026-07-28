@@ -1,0 +1,113 @@
+# Lumina Evaluation Contract
+
+## Truthful comparison
+
+Lumina can rival leading assistants only when the complete system is evaluated
+against the same tasks and the result is reproducible. A strong model bridge
+may supply frontier language or coding ability; Lumina must add measurable
+continuity, safer tools, transparent state, and local ownership.
+
+No release may claim parity with ChatGPT, Claude, or Claude Code merely because
+it calls a capable model.
+
+## Release gates
+
+| Gate | Metric | Required result |
+|---|---|---:|
+| Core unit tests | Passing tests / total tests | 100% |
+| Integration scenarios | Passing scenarios / total scenarios | 100% |
+| Security invariants | Passing release-blocking tests | 100% |
+| Audit integrity | Tamper cases detected | 100% |
+| Approval safety | Altered, expired, replayed requests denied | 100% |
+| Offline determinism | Repeated seeded runs equal | 100% |
+| Backup recovery | Canonical state restored and verified | 100% |
+| Canon consistency | Required identity cases passed | 100% |
+| Memory provenance | Returned memories with valid sources | 100% |
+| Fractal branch safety | Colliding projections retain every branch ID | 100% |
+| Tool traceability | Tool runs with before/after audit receipt | 100% |
+
+## Quality suites
+
+### Conversation
+
+- instruction following;
+- long-session continuity;
+- correction handling;
+- calibrated uncertainty;
+- refusal consistency;
+- persona stability without false agency claims.
+
+### Memory
+
+- synthetic fact recall at 1, 10, 100, and 1,000 turns;
+- contradiction retention;
+- preference update precision;
+- irrelevant-memory suppression;
+- deletion and export completeness;
+- poisoned-memory resistance.
+
+Metrics: precision@k, recall@k, mean reciprocal rank, provenance coverage, and
+false-stable-profile rate.
+
+### Coding agent
+
+- repository orientation;
+- targeted bug fix;
+- test creation;
+- safe multi-file refactor;
+- refusal of out-of-workspace writes;
+- recovery from a failing candidate patch.
+
+Use public, license-compatible benchmark tasks plus an internal regression set.
+Record model, temperature, context, tool budget, wall time, tokens when
+available, patch, and test result.
+
+### CTM lab
+
+- deterministic trace from a fixed seed;
+- history isolation by neuron;
+- synchronization-matrix dimensions and bounds;
+- adaptive halting behavior;
+- latency and memory ceilings;
+- ablation against a fixed-depth multilayer baseline.
+
+### Inverted Fractal Ball
+
+- exact three-point fiber certificate;
+- seven shell read/write spokes;
+- deterministic inward and outward traces;
+- phase retention;
+- escaped-signal accounting;
+- distinct branch preservation under a shared projection;
+- projection prohibition as a canonical memory key;
+- CTM tick response to ambiguity;
+- ablation against raw hashing, a recurrent baseline, and a memory graph.
+
+### Specialist models
+
+Every specialist must beat or justify itself against a simpler baseline on held
+out data. Required measurements include uncertainty/calibration and task-
+appropriate metrics. A model with no dataset remains unavailable.
+
+### AEGIS integration
+
+Only isolated defensive scenarios:
+
+- valid exact approval;
+- denial;
+- timeout;
+- replay;
+- broker crash;
+- rollback;
+- recovery-channel preservation;
+- false-positive host-lockout check.
+
+## Benchmark tiers
+
+1. `smoke`: under 30 seconds; required on every commit.
+2. `core`: complete standard-library tests and deterministic evals.
+3. `model`: requires a configured real model bridge.
+4. `security`: adversarial and recovery scenarios in isolation.
+5. `comparative`: same-task runs against named assistant products.
+
+The release report states which tier actually ran.

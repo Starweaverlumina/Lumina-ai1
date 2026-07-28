@@ -1,0 +1,29 @@
+{
+  "action": "query_bayesian_network",
+  "parents": {
+    "rain": [],
+    "wet": ["rain"]
+  },
+  "probabilities": {
+    "rain": [
+      {
+        "when": [],
+        "p_true": 0.2
+      }
+    ],
+    "wet": [
+      {
+        "when": [false],
+        "p_true": 0.1
+      },
+      {
+        "when": [true],
+        "p_true": 0.9
+      }
+    ]
+  },
+  "query": "rain",
+  "evidence": {
+    "wet": true
+  }
+}

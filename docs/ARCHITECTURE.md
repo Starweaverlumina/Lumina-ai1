@@ -1,0 +1,209 @@
+# Lumina Architecture Contract
+
+## Objective
+
+Build a persistent personal AI and coding partner whose continuity is owned by
+an inspectable local runtime rather than by any single foundation model.
+Language quality can be upgraded by changing model bridges without replacing
+sessions, memory, consent, identity, tools, or audit history.
+
+This architecture is frozen for the first production implementation. A change
+to a trust boundary requires a recorded decision, tests, and a migration.
+
+## System boundaries
+
+```mermaid
+flowchart TD
+    U["User / UI / CLI"] --> K["Lumina kernel"]
+    K --> M["New Light Nexus"]
+    K --> F["Inverted Fractal Ball"]
+    M --> F
+    F --> C
+    K --> D["Deliberation router"]
+    D --> C["CTM cognition lab"]
+    D --> S["Specialist model lab"]
+    K --> B["Model bridge"]
+    B --> R["Response"]
+    K --> P["Consent + policy"]
+    P --> T["Typed tools"]
+    P --> A["AEGIS adapter"]
+    M <--> G["Guardian sidecar"]
+```
+
+## Runtime cycle
+
+Every conversational turn uses the same lifecycle:
+
+1. Accept and normalize input.
+2. Persist the user turn.
+3. Build pre-state from recent turns, relevant memories, stable preferences,
+   open questions, active consent, affect signals, and safety context.
+4. Run the branch-aware Inverted Fractal Ball against a source-derived
+   CenterAnchor snapshot.
+5. Run bounded deliberation, extending its minimum ticks when the ball reports
+   more than one branch for a lossy projection, and record both traces.
+6. Select a healthy model bridge by explicit priority.
+7. Generate language; model output remains untrusted data.
+8. Validate proposed tool calls against typed schemas and policy.
+9. Execute only already-authorized, narrowly scoped actions.
+10. Build post-state and memory candidates.
+11. Persist the assistant turn, events, candidate provenance, and audit receipt.
+12. Return the response.
+
+State transitions before and after generation occur even when the offline
+bridge is selected.
+
+## Components
+
+### Lumina kernel
+
+The kernel owns orchestration and is the only component allowed to advance a
+session. It has no direct shell or root authority.
+
+### New Light Nexus
+
+SQLite is the canonical local store. It uses foreign keys, WAL mode, explicit
+transactions, schema migrations, and UTC timestamps.
+
+Memory layers:
+
+- episodic: concrete events and interactions;
+- semantic: generalized knowledge with confidence and provenance;
+- profile: stable user preferences and communication needs;
+- identity: canon and continuity decisions;
+- curiosity: unresolved questions and research threads;
+- affect: bounded conversational signals, not claims of felt experience;
+- consent: scoped approvals, denials, and expirations;
+- operational: sessions, turns, events, tool runs, bridge health;
+- neural: Guardian examples and checkpoint metadata.
+
+Every derived memory stores its source turn or event. Recall is ranked evidence,
+not automatically true.
+
+### Model bridges
+
+All bridges implement one contract:
+
+- report availability and health;
+- accept messages plus bounded tool schemas;
+- return text, usage metadata, finish reason, and typed tool-call proposals;
+- never write memory or execute tools;
+- declare model and provider identity.
+
+Initial bridges are Ollama, Anthropic, generic HTTP, and offline.
+
+### Adaptive Neural Guardian
+
+Guardian is an external associative-learning sidecar inside the process for the
+first release, behind a narrow interface. It can encode explicitly accepted
+examples, rank related context, checkpoint weights, verify an audit chain, and
+propose bounded changes.
+
+It cannot alter the host model, grant capabilities, change architecture without
+separate approval, or claim consciousness.
+
+### CTM cognition lab
+
+The CTM module is explicitly research-grade. It implements a bounded,
+CTM-inspired deliberator with:
+
+- neuron-private temporal parameters;
+- FIFO pre-activation and post-activation histories;
+- synchronization-derived latent state;
+- deterministic seeding;
+- adaptive stopping by stability and confidence;
+- full trace and timing limits.
+
+It is not called paper-accurate until compared against the official
+implementation and paper tests. It cannot execute tools or write canonical
+memory directly.
+
+### Inverted Fractal Ball
+
+The recovered Lumina canon specifies seven radial shells, direct CenterAnchor
+spokes, Mandelbrot-style inward compression, and outward radiation. The
+standard-library implementation preserves those mechanics as a deterministic
+research trace.
+
+Unlike the recovered prototype, it retains complex phase. It also assigns a
+source-bound branch ID and registers only a deliberately lossy three-channel
+projection in a bounded fiber atlas. If distinct branches share one projection,
+the atlas reports ambiguity without merging the branches. The projection is
+never a canonical memory key.
+
+The July 2026 three-variable Keller map is included as an exact collision
+certificate and diagnostic lens. It is not treated as an information-preserving
+embedding, proof of intelligence, or consciousness evidence. See
+`INVERTED_FRACTAL_BALL.md`.
+
+### Specialist model lab
+
+Task-specific modules are selected only when their data contract matches:
+
+- autoregressive forecasting baseline;
+- gradient-boosted tabular risk model;
+- Cox/time-to-event analysis;
+- Bayesian belief network;
+- isolation-forest anomaly detection;
+- PPO only in bounded simulations.
+
+Untrained or dependency-missing modules report `unavailable`; they never emit a
+fabricated prediction.
+
+### Tools and coding agent
+
+Tools are Python callables with:
+
+- unique name and version;
+- JSON-compatible argument schema;
+- risk class;
+- deterministic path/target resolution;
+- timeout and output limit;
+- audit before and after execution;
+- explicit approval requirements.
+
+The first coding tool set is workspace-scoped: list, read, search, hash, diff,
+write proposal, and approved atomic write. Commands use argument vectors and an
+exact schema; no general shell tool exists.
+
+### Consent and approvals
+
+Consequential actions use an exact-request proposal containing:
+
+- actor and session;
+- tool, version, target, arguments, and constraints;
+- canonical request hash;
+- creation and expiry times;
+- nonce;
+- policy decision;
+- expected precondition;
+- rollback information.
+
+Approval is single-use, short-lived, and bound to the hash. A spoken or typed
+canon phrase may open the approval UI but cannot authenticate by itself.
+
+### AEGIS adapter
+
+Lumina can create a defensive recommendation or request. Only an authenticated
+AEGIS broker can perform a privileged action on an authorized host.
+
+The adapter is disabled unless a compatible broker is configured and its
+identity is pinned. Recovery and audit paths remain independent of the model.
+
+## Deployment modes
+
+1. Offline: heuristic bridge, complete memory/UI/diagnostic functionality.
+2. Local model: Ollama bound to loopback.
+3. Optional cloud: Anthropic or a configured generic endpoint.
+4. Defensive integration: separate AEGIS broker on an authorized host.
+
+The local web server binds to `127.0.0.1` by default. Non-loopback binding
+requires explicit configuration and authentication.
+
+## Data ownership
+
+- Local SQLite and checkpoint files are the source of continuity.
+- Export and backup are first-class commands.
+- Secrets remain outside the database and Git repository.
+- Deactivation is reversible.
+- Deletion requires a separately authenticated, explicit data-management flow.

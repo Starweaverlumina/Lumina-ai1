@@ -1,0 +1,466 @@
+"""Command-line operator interface for Lumina Runtime."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from dataclasses import asdict, is_dataclass
+from pathlib import Path
+from typing import Any
+
+from .backup import create_backup, export_workspace_json, inspect_backup, restore_backup
+from .config import load_env_file
+from .diagnostics import run_doctor
+from .runtime import LuminaRuntime
+
+
+def _json_default(value: Any) -> Any:
+    if is_dataclass(value):
+        return asdict(value)
+    if isinstance(value, Path):
+        return str(value)
+    raise TypeError(f"not JSON serializable: {type(value).__name__}")
+
+
+def _print_json(value: Any) -> None:
+    print(json.dumps(value, indent=2, ensure_ascii=False, default=_json_default))
+
+
+def _runtime(args: argparse.Namespace) -> LuminaRuntime:
+    base = Path(args.base_dir).resolve()
+    load_env_file(base / ".env")
+    return LuminaRuntime.from_env(base)
+
+
+def _chat(runtime: LuminaRuntime, session_id: str | None = None) -> int:
+    print(
+        "Lumina Runtime — local-first operator console\n"
+        "Type /status, /new, /sessions, /approvals, or /quit."
+    )
+    current = session_id
+    while True:
+        try:
+            line = input("\nChristopher> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nSession paused.")
+            return 0
+        if not line:
+            continue
+        if line in {"/quit", "/exit"}:
+            return 0
+        if line == "/new":
+            current = runtime.create_session()
+            print(f"New session: {current}")
+            continue
+        if line == "/status":
+            _print_json(runtime.status())
+            continue
+        if line == "/sessions":
+            _print_json(runtime.database.list_sessions(runtime.workspace_id))
+            continue
+        if line == "/approvals":
+            _print_json(
+                [asdict(item) for item in runtime.approvals.list_pending(runtime.workspace_id)]
+            )
+            continue
+        try:
+            reply = runtime.respond(line, current)
+        except Exception as exc:
+            print(f"Lumina error: {exc}", file=sys.stderr)
+            continue
+        current = reply.session_id
+        print(f"\nLumina [{reply.bridge}/{reply.model}]> {reply.text}")
+        if reply.pending_approvals:
+            print(
+                "\nPending exact-request approvals: "
+                + ", ".join(reply.pending_approvals)
+            )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="lumina",
+        description="Local-first Project Lumina runtime",
+    )
+    parser.add_argument(
+        "--base-dir",
+        default=".",
+        help="Base directory for relative settings and workspace roots",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    subparsers.add_parser("status", help="Show runtime state")
+    subparsers.add_parser("doctor", help="Run installation diagnostics")
+
+    ask = subparsers.add_parser("ask", help="Send one message")
+    ask.add_argument("message")
+    ask.add_argument("--session")
+
+    chat = subparsers.add_parser("chat", help="Open an interactive console")
+    chat.add_argument("--session")
+
+    sessions = subparsers.add_parser("sessions", help="List conversations")
+    sessions.add_argument("--limit", type=int, default=50)
+
+    turns = subparsers.add_parser("turns", help="List conversation turns")
+    turns.add_argument("session")
+    turns.add_argument("--limit", type=int, default=100)
+
+    session_status = subparsers.add_parser(
+        "session-status",
+        help="Pause, complete, deactivate, or reactivate a session",
+    )
+    session_status.add_argument("session")
+    session_status.add_argument(
+        "status",
+        choices=("active", "paused", "completed", "deactivated"),
+    )
+
+    memory = subparsers.add_parser("memory", help="Search accepted Nexus memory")
+    memory.add_argument("query")
+    memory.add_argument("--limit", type=int, default=8)
+
+    events = subparsers.add_parser("events", help="List runtime events")
+    events.add_argument("--session")
+    events.add_argument("--limit", type=int, default=100)
+
+    approvals = subparsers.add_parser("approvals", help="List pending proposals")
+    approvals.add_argument("--all", action="store_true")
+
+    approve = subparsers.add_parser("approve", help="Approve an exact proposal")
+    approve.add_argument("proposal")
+    approve.add_argument("request_hash")
+    approve.add_argument("--actor", default="christopher-local")
+
+    deny = subparsers.add_parser("deny", help="Deny a proposal")
+    deny.add_argument("proposal")
+    deny.add_argument("--reason", default="Denied by local operator")
+    deny.add_argument("--actor", default="christopher-local")
+
+    apply = subparsers.add_parser("apply", help="Execute an approved proposal")
+    apply.add_argument("proposal")
+    apply.add_argument("request_hash")
+
+    learn = subparsers.add_parser(
+        "guardian-learn",
+        help="Explicitly add one reviewed Guardian interaction",
+    )
+    learn.add_argument("user_input")
+    learn.add_argument("assistant_response")
+    learn.add_argument("--quality", type=float, default=0.5)
+    learn.add_argument("--namespace", default="project-lumina")
+
+    fractal = subparsers.add_parser(
+        "fractal",
+        help="Inspect one branch-aware Inverted Fractal Ball trace",
+    )
+    fractal.add_argument("text")
+    fractal.add_argument(
+        "--anchor",
+        default="",
+        help="Optional CenterAnchor context for the diagnostic trace",
+    )
+
+    subparsers.add_parser(
+        "fiber-certificate",
+        help="Verify the exact three-point constant-Jacobian collision",
+    )
+
+    aegis_status = subparsers.add_parser(
+        "aegis-status",
+        help="Show the external defensive-broker boundary",
+    )
+
+    aegis_propose = subparsers.add_parser(
+        "aegis-propose",
+        help="Create an exact approval proposal for a defensive broker request",
+    )
+    aegis_propose.add_argument("action")
+    aegis_propose.add_argument("target")
+    aegis_propose.add_argument(
+        "--parameters",
+        default="{}",
+        help="Bounded JSON object matching the selected action",
+    )
+    aegis_propose.add_argument("--session")
+
+    aegis_queue = subparsers.add_parser(
+        "aegis-queue",
+        help="Queue an approved request for the external broker",
+    )
+    aegis_queue.add_argument("proposal")
+    aegis_queue.add_argument("request_hash")
+
+    aegis_receipt = subparsers.add_parser(
+        "aegis-receipt",
+        help="Verify and record a signed external-broker receipt",
+    )
+    aegis_receipt.add_argument("receipt", type=Path)
+    aegis_receipt.add_argument("--session")
+
+    backup = subparsers.add_parser("backup", help="Create a verified state backup")
+    backup.add_argument("--output", type=Path)
+
+    inspect = subparsers.add_parser("inspect-backup", help="Validate a backup")
+    inspect.add_argument("archive", type=Path)
+
+    restore = subparsers.add_parser("restore", help="Restore a verified backup")
+    restore.add_argument("archive", type=Path)
+    restore.add_argument(
+        "--confirm-restore",
+        action="store_true",
+        help="Required: confirms replacement of current runtime state",
+    )
+
+    export = subparsers.add_parser("export", help="Create readable JSON export")
+    export.add_argument("output", type=Path)
+
+    evaluate = subparsers.add_parser("eval", help="Run isolated runtime evaluations")
+    evaluate.add_argument(
+        "--tier",
+        choices=("smoke", "core", "security"),
+        default="core",
+    )
+    evaluate.add_argument("--output", type=Path)
+
+    lab = subparsers.add_parser(
+        "lab",
+        help="Run one validated specialist-model JSON job",
+    )
+    lab.add_argument("job", type=Path)
+
+    release = subparsers.add_parser(
+        "release",
+        help="Build and verify a secret-resistant source release",
+    )
+    release.add_argument("--output-dir", type=Path, default=Path("release"))
+
+    verify_release_parser = subparsers.add_parser(
+        "verify-release",
+        help="Verify every file in a Lumina source release",
+    )
+    verify_release_parser.add_argument("archive", type=Path)
+
+    serve = subparsers.add_parser("serve", help="Start the local web console")
+    serve.add_argument("--host")
+    serve.add_argument("--port", type=int)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    runtime = _runtime(args)
+
+    try:
+        if args.command == "status":
+            _print_json(runtime.status())
+        elif args.command == "doctor":
+            report = run_doctor(runtime)
+            _print_json(report)
+            return 1 if report["overall"] == "fail" else 0
+        elif args.command == "ask":
+            _print_json(asdict(runtime.respond(args.message, args.session)))
+        elif args.command == "chat":
+            return _chat(runtime, args.session)
+        elif args.command == "sessions":
+            _print_json(
+                runtime.database.list_sessions(runtime.workspace_id, args.limit)
+            )
+        elif args.command == "turns":
+            _print_json(runtime.database.list_turns(args.session, args.limit))
+        elif args.command == "session-status":
+            _print_json(runtime.set_session_status(args.session, args.status))
+        elif args.command == "memory":
+            _print_json(
+                [
+                    asdict(item)
+                    for item in runtime.memory.recall(
+                        runtime.workspace_id,
+                        args.query,
+                        limit=args.limit,
+                    )
+                ]
+            )
+        elif args.command == "events":
+            _print_json(
+                runtime.database.list_events(
+                    runtime.workspace_id,
+                    session_id=args.session,
+                    limit=args.limit,
+                )
+            )
+        elif args.command == "approvals":
+            proposals = (
+                runtime.approvals.list_pending(runtime.workspace_id)
+                if not args.all
+                else runtime.approvals.list_all(runtime.workspace_id)
+            )
+            _print_json([asdict(item) for item in proposals])
+        elif args.command == "approve":
+            _print_json(
+                runtime.approve_proposal(
+                    args.proposal,
+                    request_hash=args.request_hash,
+                    actor=args.actor,
+                )
+            )
+        elif args.command == "deny":
+            _print_json(
+                runtime.deny_proposal(
+                    args.proposal,
+                    actor=args.actor,
+                    reason=args.reason,
+                )
+            )
+        elif args.command == "apply":
+            _print_json(
+                runtime.apply_proposal(
+                    args.proposal,
+                    request_hash=args.request_hash,
+                )
+            )
+        elif args.command == "guardian-learn":
+            _print_json(
+                runtime.guardian_learn(
+                    user_input=args.user_input,
+                    assistant_response=args.assistant_response,
+                    quality=args.quality,
+                    namespace=args.namespace,
+                )
+            )
+        elif args.command == "fractal":
+            _print_json(
+                asdict(
+                    runtime.fractal_ball.process(
+                        args.text,
+                        args.anchor,
+                    )
+                )
+            )
+        elif args.command == "fiber-certificate":
+            from .fractal import KellerFiberMap
+
+            _print_json(
+                {
+                    "valid": KellerFiberMap.verify_certificate(),
+                    "jacobian_determinant": "-2",
+                    "witnesses": [
+                        [str(value) for value in point]
+                        for point in KellerFiberMap.WITNESSES
+                    ],
+                    "target": [
+                        str(value)
+                        for value in KellerFiberMap.COLLISION_TARGET
+                    ],
+                    "use": "diagnostic-only; never a canonical memory key",
+                }
+            )
+        elif args.command == "aegis-status":
+            _print_json(runtime.aegis.status())
+        elif args.command == "aegis-propose":
+            try:
+                parameters = json.loads(args.parameters)
+            except json.JSONDecodeError as exc:
+                raise ValueError("--parameters must be valid JSON") from exc
+            if not isinstance(parameters, dict):
+                raise ValueError("--parameters must be a JSON object")
+            _print_json(
+                asdict(
+                    runtime.aegis.propose(
+                        workspace_id=runtime.workspace_id,
+                        session_id=args.session,
+                        action=args.action,
+                        target=args.target,
+                        parameters=parameters,
+                    )
+                )
+            )
+        elif args.command == "aegis-queue":
+            _print_json(
+                asdict(
+                    runtime.aegis.queue_approved(
+                        args.proposal,
+                        request_hash=args.request_hash,
+                    )
+                )
+            )
+        elif args.command == "aegis-receipt":
+            try:
+                receipt = json.loads(args.receipt.read_text("utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise ValueError("receipt file is not valid JSON") from exc
+            if not isinstance(receipt, dict):
+                raise ValueError("receipt must be a JSON object")
+            _print_json(
+                runtime.aegis.record_receipt(
+                    receipt,
+                    workspace_id=runtime.workspace_id,
+                    session_id=args.session,
+                )
+            )
+        elif args.command == "backup":
+            _print_json(asdict(create_backup(runtime.settings, args.output)))
+        elif args.command == "inspect-backup":
+            _print_json(inspect_backup(args.archive))
+        elif args.command == "restore":
+            if not args.confirm_restore:
+                raise ValueError(
+                    "restore requires --confirm-restore; a safety backup is created first"
+                )
+            _print_json(restore_backup(runtime.settings, args.archive))
+        elif args.command == "export":
+            _print_json(export_workspace_json(runtime, args.output))
+        elif args.command == "eval":
+            from .evals import run_evaluations, write_report
+
+            report = run_evaluations(
+                runtime.settings.canon_path,
+                tier=args.tier,
+            )
+            if args.output:
+                write_report(report, args.output)
+            _print_json(asdict(report))
+            return 0 if report.success else 1
+        elif args.command == "lab":
+            from .lab import run_job
+
+            try:
+                job = json.loads(args.job.read_text("utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise ValueError("lab job file is not valid JSON") from exc
+            _print_json(run_job(job))
+        elif args.command == "release":
+            from .release import build_release
+
+            _print_json(
+                asdict(
+                    build_release(
+                        Path(args.base_dir),
+                        args.output_dir,
+                    )
+                )
+            )
+        elif args.command == "verify-release":
+            from .release import verify_release
+
+            _print_json(verify_release(args.archive))
+        elif args.command == "serve":
+            from .server import serve
+
+            serve(
+                runtime,
+                host=args.host or runtime.settings.host,
+                port=args.port or runtime.settings.port,
+            )
+        else:
+            raise ValueError(f"unsupported command: {args.command}")
+    except (KeyError, ValueError, RuntimeError) as exc:
+        print(f"lumina: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#080a12">
+    <title>Lumina Runtime</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+    <div class="app-shell">
+      <aside class="rail">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <div>
+            <p class="eyebrow">PROJECT</p>
+            <h1>Lumina</h1>
+          </div>
+        </div>
+
+        <button id="new-session" class="primary compact" type="button">
+          <span>＋</span> New thread
+        </button>
+
+        <nav aria-label="Console views">
+          <button class="nav-item active" data-view="chat" type="button">
+            <span>◌</span> Conversation
+          </button>
+          <button class="nav-item" data-view="memory" type="button">
+            <span>⌁</span> Nexus memory
+          </button>
+          <button class="nav-item" data-view="approvals" type="button">
+            <span>◇</span> Approvals
+            <b id="approval-badge" class="badge hidden">0</b>
+          </button>
+          <button class="nav-item" data-view="systems" type="button">
+            <span>⌬</span> Systems
+          </button>
+        </nav>
+
+        <div class="thread-heading">
+          <span>Recent threads</span>
+          <button id="refresh-sessions" class="icon-button" type="button" title="Refresh">↻</button>
+        </div>
+        <div id="session-list" class="session-list" aria-live="polite"></div>
+
+        <div class="rail-footer">
+          <div class="status-dot" id="rail-dot"></div>
+          <div>
+            <strong id="rail-status">Checking runtime</strong>
+            <small id="rail-model">Local state initializing</small>
+          </div>
+        </div>
+      </aside>
+
+      <main>
+        <header class="topbar">
+          <button id="mobile-menu" class="icon-button mobile-only" type="button" aria-label="Menu">☰</button>
+          <div>
+            <p class="eyebrow" id="view-kicker">LIVE WORKSPACE</p>
+            <h2 id="view-title">New conversation</h2>
+          </div>
+          <div class="top-actions">
+            <div class="privacy-chip"><span>●</span> Local-first</div>
+            <button id="backup-button" class="secondary" type="button">Create backup</button>
+          </div>
+        </header>
+
+        <section id="view-chat" class="view active">
+          <div id="chat-log" class="chat-log" aria-live="polite">
+            <article class="welcome-card">
+              <div class="orb" aria-hidden="true">
+                <i></i><i></i><i></i>
+              </div>
+              <p class="eyebrow">LUMINA RUNTIME ONLINE</p>
+              <h3>The model is the mouth.<br>The runtime holds the mind.</h3>
+              <p>
+                Persistent Nexus memory, CTM-inspired deliberation, explicit
+                Guardian learning, exact-request approvals, and replaceable
+                language bridges.
+              </p>
+              <div class="principles">
+                <span>Owned state</span>
+                <span>Auditable actions</span>
+                <span>Reversible control</span>
+              </div>
+            </article>
+          </div>
+
+          <form id="composer" class="composer">
+            <label class="sr-only" for="message">Message Lumina</label>
+            <textarea id="message" rows="1" placeholder="Talk to Lumina…" autocomplete="off"></textarea>
+            <div class="composer-bottom">
+              <span id="composer-state">Offline bridge available</span>
+              <button id="send-button" class="send-button" type="submit" aria-label="Send">↑</button>
+            </div>
+          </form>
+        </section>
+
+        <section id="view-memory" class="view">
+          <div class="section-intro">
+            <p class="eyebrow">NEW LIGHT NEXUS</p>
+            <h3>Search accepted memory</h3>
+            <p>Memory is ranked evidence. It never overrides a current correction.</p>
+          </div>
+          <form id="memory-search" class="search-row">
+            <input id="memory-query" placeholder="Search projects, preferences, decisions…">
+            <button class="primary" type="submit">Search Nexus</button>
+          </form>
+          <div id="memory-results" class="card-grid"></div>
+        </section>
+
+        <section id="view-approvals" class="view">
+          <div class="section-intro split">
+            <div>
+              <p class="eyebrow">CONSENT GATE</p>
+              <h3>Exact-request approvals</h3>
+              <p>Review the target, payload hash, precondition, and rollback before execution.</p>
+            </div>
+            <button id="refresh-approvals" class="secondary" type="button">Refresh</button>
+          </div>
+          <div id="approval-list" class="stack"></div>
+        </section>
+
+        <section id="view-systems" class="view">
+          <div class="section-intro split">
+            <div>
+              <p class="eyebrow">RUNTIME TELEMETRY</p>
+              <h3>Systems and boundaries</h3>
+              <p>What is running, what is gated, and what remains experimental.</p>
+            </div>
+            <button id="refresh-systems" class="secondary" type="button">Run diagnostics</button>
+          </div>
+          <div id="system-metrics" class="metric-grid"></div>
+          <div class="system-columns">
+            <article class="panel">
+              <div class="panel-heading">
+                <h4>Bridge health</h4>
+                <span>Replaceable mouths</span>
+              </div>
+              <div id="bridge-list" class="status-list"></div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading">
+                <h4>Specialist lab</h4>
+                <span>Dataset-gated models</span>
+              </div>
+              <div id="capability-list" class="status-list"></div>
+            </article>
+          </div>
+          <article class="panel audit-panel">
+            <div class="panel-heading">
+              <h4>Audit chain</h4>
+              <span id="audit-summary">Verifying…</span>
+            </div>
+            <div id="diagnostic-list" class="diagnostic-list"></div>
+          </article>
+        </section>
+      </main>
+    </div>
+
+    <div id="toast-region" class="toast-region" aria-live="assertive"></div>
+    <dialog id="confirm-dialog">
+      <form method="dialog">
+        <p class="eyebrow">EXACT REQUEST</p>
+        <h3 id="dialog-title">Confirm action</h3>
+        <pre id="dialog-body"></pre>
+        <div class="dialog-actions">
+          <button value="cancel" class="secondary">Cancel</button>
+          <button id="dialog-confirm" value="confirm" class="primary">Confirm exact request</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="/app.js" defer></script>
+  </body>
+</html>
