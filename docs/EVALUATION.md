@@ -30,6 +30,9 @@ it calls a capable model.
 | Neural checkpoint | Deterministic load, finite shape, hash integrity | 100% |
 | Neural evolution | Exact approval, active lineage, stale-base denial, rollback | 100% |
 | Memory governance | Candidate isolation, explicit review, correction lineage | 100% |
+| Session consolidation | Deterministic source hash, idempotent candidate derivation | 100% |
+| Continuity signals | Curiosity, affect, and care provenance/review boundaries | 100% |
+| Consent history | Allow, deny, and revoke decisions mirrored without authority | 100% |
 | Goal planning | Dependency, transition, approval, and no-execution invariants | 100% |
 | VM source contract | Manifest, SSH, systemd, loopback, script validation | 100% |
 
@@ -57,6 +60,18 @@ it calls a capable model.
 
 Metrics: precision@k, recall@k, mean reciprocal rank, provenance coverage, and
 false-stable-profile rate.
+
+### Continuity consolidation
+
+- repeated summaries over unchanged turns have identical content and source
+  hash;
+- summary hashes change when source turns change;
+- session-derived episodic memories remain candidates until review;
+- repeated derivation does not duplicate an unchanged summary memory;
+- explicit unresolved questions create bounded curiosity records;
+- lexical affect signals retain their source turn and non-clinical label;
+- care candidates stay out of pre-state until accepted;
+- consent history mirrors allow, deny, and revoke without becoming authority.
 
 ### Guardian neural core
 
@@ -145,14 +160,14 @@ Only isolated defensive scenarios:
 
 The release report states which tier actually ran.
 
-## v0.3.0 verified result
+## v0.4.0 verified result
 
-The source release passed 107/107 Python unit, integration, and security tests
-and 16/16 isolated security evaluation cases on 2026-07-28. The tier included
-memory governance, durable goal planning, Guardian governed rollback, approval
-single-use, audit tamper detection, workspace escape denial, backup recovery,
-kernel liveness, neural checkpoint integrity, deterministic cognition, and a
-stateless CLI evaluation path that does not initialize the persistent runtime.
+The source release passed 114/114 Python unit, integration, and security tests
+and 17/17 isolated security evaluation cases on 2026-07-29. In addition to the
+v0.3 gates, the tier covered schema 2 → 3 migration, deterministic session
+summaries, review-gated and idempotent session-memory derivation, curiosity and
+lexical-affect provenance, candidate-isolated care records, and exact
+allow/deny/revoke consent history.
 
 This is not a comparative frontier-assistant result. No live model bridge,
 booted QEMU guest, or same-task ChatGPT/Claude/Claude Code benchmark ran in

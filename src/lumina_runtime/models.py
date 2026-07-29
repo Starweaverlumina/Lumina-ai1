@@ -121,6 +121,9 @@ class PreState:
     memories: list[MemoryHit]
     guardian_recalls: list[dict[str, Any]]
     profile: list[dict[str, Any]]
+    curiosity: list[dict[str, Any]]
+    emotion_signals: list[dict[str, Any]]
+    care_context: list[dict[str, Any]]
     goals: list[dict[str, Any]]
     control_action: str | None
     deliberation: DeliberationTrace | None

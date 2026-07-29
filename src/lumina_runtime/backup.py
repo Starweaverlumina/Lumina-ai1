@@ -248,7 +248,7 @@ def export_workspace_json(runtime: Any, destination: Path) -> dict[str, Any]:
         memory.pop("embedding", None)
         memory.pop("embedding_json", None)
     payload = {
-        "format": "lumina-readable-export-v2",
+        "format": "lumina-readable-export-v3",
         "exported_at": utc_now(),
         "workspace_id": runtime.workspace_id,
         "status": runtime.status(),
@@ -258,6 +258,24 @@ def export_workspace_json(runtime: Any, destination: Path) -> dict[str, Any]:
         ],
         "memories": memories,
         "profile": runtime.database.list_profile_facts(runtime.workspace_id),
+        "curiosity": runtime.database.list_curiosity_items(
+            runtime.workspace_id,
+            statuses=("open", "researching", "answered", "archived"),
+            limit=1000,
+        ),
+        "emotion_signals": runtime.database.list_emotion_signals(
+            runtime.workspace_id,
+            limit=1000,
+        ),
+        "consent_records": runtime.database.list_consent_records(
+            runtime.workspace_id,
+            limit=1000,
+        ),
+        "care_records": runtime.database.list_care_records(
+            runtime.workspace_id,
+            review_states=("candidate", "accepted", "rejected"),
+            limit=1000,
+        ),
         "goals": [
             runtime.planning.as_dict(goal)
             for goal in runtime.planning.list_goals(

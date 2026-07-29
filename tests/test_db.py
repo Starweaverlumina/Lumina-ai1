@@ -58,12 +58,13 @@ class DatabaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.db.add_turn(session_id, "user", "   ")
 
-    def test_schema_v1_migrates_to_planning_and_guardian_governance(self) -> None:
+    def test_schema_v1_migrates_through_continuity_consolidation(self) -> None:
         with self.db.connect() as connection:
             connection.execute("DROP TABLE goal_tasks")
             connection.execute("DROP TABLE goals")
             connection.execute("DROP TABLE guardian_namespaces")
-            connection.execute("DELETE FROM schema_meta WHERE version = 2")
+            connection.execute("DROP TABLE care_records")
+            connection.execute("DELETE FROM schema_meta WHERE version > 1")
         self.db.initialize()
         with self.db.connect() as connection:
             version = connection.execute(
@@ -78,10 +79,114 @@ class DatabaseTests(unittest.TestCase):
                     """
                 ).fetchall()
             }
-        self.assertEqual(version, 2)
+        self.assertEqual(version, 3)
         self.assertTrue(
-            {"goals", "goal_tasks", "guardian_namespaces"}.issubset(tables)
+            {
+                "goals",
+                "goal_tasks",
+                "guardian_namespaces",
+                "care_records",
+            }.issubset(tables)
         )
+
+    def test_schema_v2_migrates_to_care_records(self) -> None:
+        with self.db.connect() as connection:
+            connection.execute("DROP TABLE care_records")
+            connection.execute("DELETE FROM schema_meta WHERE version = 3")
+        self.db.initialize()
+        with self.db.connect() as connection:
+            version = connection.execute(
+                "SELECT version FROM schema_meta ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()["version"]
+            care_table = connection.execute(
+                """
+                SELECT name FROM sqlite_master
+                WHERE type = 'table' AND name = 'care_records'
+                """
+            ).fetchone()
+        self.assertEqual(version, 3)
+        self.assertIsNotNone(care_table)
+
+    def test_continuity_signal_records_have_explicit_lifecycles(self) -> None:
+        session_id = self.db.create_session(self.workspace_id, "Signals")
+        turn_id = self.db.add_turn(
+            session_id,
+            "user",
+            "We should investigate the open question.",
+        )
+        curiosity_id = self.db.add_curiosity_item(
+            workspace_id=self.workspace_id,
+            session_id=session_id,
+            source_turn_id=turn_id,
+            question="Investigate the open question.",
+            rationale="Explicit future investigation.",
+        )
+        self.assertEqual(
+            self.db.list_curiosity_items(self.workspace_id)[0]["id"],
+            curiosity_id,
+        )
+        answered = self.db.set_curiosity_status(
+            curiosity_id,
+            workspace_id=self.workspace_id,
+            status="answered",
+            answer_summary="Verified.",
+        )
+        self.assertEqual(answered["status"], "answered")
+
+        emotion_id = self.db.add_emotion_signal(
+            workspace_id=self.workspace_id,
+            session_id=session_id,
+            source_turn_id=turn_id,
+            label="frustrated",
+            description="Lexical signal only.",
+            intensity=0.6,
+        )
+        self.assertEqual(
+            self.db.list_emotion_signals(self.workspace_id)[0]["id"],
+            emotion_id,
+        )
+
+        consent_id = self.db.add_consent_record(
+            workspace_id=self.workspace_id,
+            session_id=session_id,
+            category="test",
+            decision="deny",
+            scope={"target": "none"},
+        )
+        self.assertEqual(
+            self.db.list_consent_records(self.workspace_id)[0]["id"],
+            consent_id,
+        )
+
+        care_id = self.db.add_care_record(
+            workspace_id=self.workspace_id,
+            session_id=session_id,
+            source_turn_id=turn_id,
+            record_type="welfare",
+            title="Operator-authored check",
+            details="Needs explicit review.",
+            severity="medium",
+            impact_score=0.4,
+            created_by="test",
+        )
+        self.assertEqual(
+            self.db.list_care_records(
+                self.workspace_id,
+                review_states=("candidate",),
+            )[0]["id"],
+            care_id,
+        )
+        accepted = self.db.review_care_record(
+            care_id,
+            workspace_id=self.workspace_id,
+            decision="accepted",
+        )
+        self.assertEqual(accepted["review_status"], "accepted")
+        resolved = self.db.resolve_care_record(
+            care_id,
+            workspace_id=self.workspace_id,
+        )
+        self.assertEqual(resolved["resolved"], 1)
 
     def test_unknown_future_schema_is_rejected_without_mutation(self) -> None:
         with self.db.connect() as connection:

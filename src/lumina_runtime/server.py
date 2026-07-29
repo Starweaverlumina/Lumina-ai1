@@ -120,6 +120,44 @@ class LuminaHandler(BaseHTTPRequestHandler):
                     limit=limit,
                 )
             )
+        elif path == "/api/curiosity":
+            limit = self._query_int(query, "limit", 100, 1, 1000)
+            session = query.get("session", [None])[0]
+            self._send_json(
+                runtime.database.list_curiosity_items(
+                    runtime.workspace_id,
+                    statuses=("open", "researching", "answered", "archived"),
+                    session_id=session,
+                    limit=limit,
+                )
+            )
+        elif path == "/api/emotion-signals":
+            limit = self._query_int(query, "limit", 100, 1, 1000)
+            session = query.get("session", [None])[0]
+            self._send_json(
+                runtime.database.list_emotion_signals(
+                    runtime.workspace_id,
+                    session_id=session,
+                    limit=limit,
+                )
+            )
+        elif path == "/api/consent":
+            limit = self._query_int(query, "limit", 100, 1, 1000)
+            self._send_json(
+                runtime.database.list_consent_records(
+                    runtime.workspace_id,
+                    limit=limit,
+                )
+            )
+        elif path == "/api/care-records":
+            limit = self._query_int(query, "limit", 100, 1, 1000)
+            self._send_json(
+                runtime.database.list_care_records(
+                    runtime.workspace_id,
+                    review_states=("candidate", "accepted", "rejected"),
+                    limit=limit,
+                )
+            )
         elif path == "/api/goals":
             limit = self._query_int(query, "limit", 100, 1, 500)
             self._send_json(
@@ -189,6 +227,21 @@ class LuminaHandler(BaseHTTPRequestHandler):
             session = self._required_text(body, "session_id", max_length=128)
             status = self._required_text(body, "status", max_length=32)
             self._send_json(runtime.set_session_status(session, status))
+        elif path == "/api/session/summary":
+            self._send_json(
+                runtime.generate_session_summary(
+                    self._required_text(body, "session_id", max_length=128),
+                    actor="christopher-web-console",
+                )
+            )
+        elif path == "/api/session/derive-memory":
+            self._send_json(
+                runtime.derive_session_memory(
+                    self._required_text(body, "session_id", max_length=128),
+                    actor="christopher-web-console",
+                ),
+                HTTPStatus.CREATED,
+            )
         elif path == "/api/approvals/approve":
             proposal = self._required_text(body, "proposal_id", max_length=128)
             request_hash = self._required_text(body, "request_hash", max_length=128)
@@ -294,6 +347,54 @@ class LuminaHandler(BaseHTTPRequestHandler):
                     actor="christopher-web-console",
                 ),
                 HTTPStatus.CREATED,
+            )
+        elif path == "/api/curiosity/status":
+            self._send_json(
+                runtime.set_curiosity_status(
+                    self._required_text(body, "curiosity_id", 128),
+                    self._required_text(body, "status", 32),
+                    answer_summary=self._optional_text(
+                        body,
+                        "answer_summary",
+                        10_000,
+                    )
+                    or "",
+                    actor="christopher-web-console",
+                )
+            )
+        elif path == "/api/care-records":
+            self._send_json(
+                runtime.create_care_record(
+                    record_type=self._required_text(body, "record_type", 32),
+                    title=self._required_text(body, "title", 500),
+                    details=self._optional_text(body, "details", 20_000) or "",
+                    severity=self._optional_text(body, "severity", 32) or "info",
+                    impact_score=float(body.get("impact_score", 0.0)),
+                    session_id=self._optional_text(body, "session_id", 128),
+                    source_turn_id=self._optional_text(
+                        body,
+                        "source_turn_id",
+                        128,
+                    ),
+                    actor="christopher-web-console",
+                ),
+                HTTPStatus.CREATED,
+            )
+        elif path == "/api/care/review":
+            self._send_json(
+                runtime.review_care_record(
+                    self._required_text(body, "care_record_id", 128),
+                    self._required_text(body, "decision", 32),
+                    actor="christopher-web-console",
+                )
+            )
+        elif path == "/api/care/resolve":
+            self._send_json(
+                runtime.resolve_care_record(
+                    self._required_text(body, "care_record_id", 128),
+                    resolved=bool(body.get("resolved", True)),
+                    actor="christopher-web-console",
+                )
             )
         elif path == "/api/goals":
             tasks = body.get("tasks", [])

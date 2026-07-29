@@ -99,7 +99,11 @@
             <label class="sr-only" for="message">Message Lumina</label>
             <textarea id="message" rows="1" placeholder="Talk to Lumina…" autocomplete="off"></textarea>
             <div class="composer-bottom">
-              <span id="composer-state">Offline bridge available</span>
+              <div class="composer-tools">
+                <span id="composer-state">Offline bridge available</span>
+                <button id="summarize-session" class="text-action" type="button">Summarize thread</button>
+                <button id="derive-session-memory" class="text-action" type="button">Derive memory</button>
+              </div>
               <button id="send-button" class="send-button" type="submit" aria-label="Send">↑</button>
             </div>
           </form>
@@ -134,8 +138,8 @@
           <div class="section-intro split">
             <div>
               <p class="eyebrow">CONTINUITY STUDIO</p>
-              <h3>Goals, memory review, and neural lineage</h3>
-              <p>Plans remain manual. Memory corrections keep provenance. Neural changes still require exact approval.</p>
+              <h3>Goals, reviewed memory, and care signals</h3>
+              <p>Plans remain manual. Derived state keeps provenance. Care records never become diagnoses or action authority.</p>
             </div>
             <button id="refresh-continuity" class="secondary" type="button">Refresh</button>
           </div>
@@ -164,6 +168,61 @@
                 <span id="memory-review-summary">Loading…</span>
               </div>
               <div id="memory-review-list" class="stack compact-stack"></div>
+            </article>
+          </div>
+          <form id="care-form" class="panel continuity-form">
+            <div class="panel-heading">
+              <h4>Propose a care or safety record</h4>
+              <span>Always enters review as a candidate</span>
+            </div>
+            <div class="field-pair">
+              <select id="care-type" aria-label="Record type">
+                <option value="care">Care act</option>
+                <option value="welfare">Welfare signal</option>
+                <option value="harm">Harm concern</option>
+              </select>
+              <select id="care-severity" aria-label="Severity">
+                <option value="info">Informational</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="critical">Critical</option>
+              </select>
+            </div>
+            <input id="care-title" maxlength="500" placeholder="Exact operator-authored title" required>
+            <textarea id="care-details" rows="3" maxlength="20000" placeholder="Source-backed details; no automatic diagnosis"></textarea>
+            <button class="primary" type="submit">Add candidate for review</button>
+          </form>
+          <div class="continuity-columns">
+            <article class="panel">
+              <div class="panel-heading">
+                <h4>Open curiosity</h4>
+                <span id="curiosity-summary">Loading…</span>
+              </div>
+              <div id="curiosity-list" class="stack compact-stack"></div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading">
+                <h4>Safety &amp; care</h4>
+                <span id="care-summary">Loading…</span>
+              </div>
+              <div id="care-list" class="stack compact-stack"></div>
+            </article>
+          </div>
+          <div class="continuity-columns">
+            <article class="panel">
+              <div class="panel-heading">
+                <h4>Lexical tone signals</h4>
+                <span>Fallible · non-clinical</span>
+              </div>
+              <div id="emotion-list" class="status-list"></div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading">
+                <h4>Consent history</h4>
+                <span>Exact approve, deny, and revoke decisions</span>
+              </div>
+              <div id="consent-list" class="status-list"></div>
             </article>
           </div>
           <article class="panel">

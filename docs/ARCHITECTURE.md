@@ -86,6 +86,7 @@ Memory layers:
 - identity: canon and continuity decisions;
 - curiosity: unresolved questions and research threads;
 - affect: bounded conversational signals, not claims of felt experience;
+- care: operator-authored welfare, harm, and care records under explicit review;
 - consent: scoped approvals, denials, and expirations;
 - operational: sessions, turns, events, tool runs, bridge health;
 - neural: Guardian examples and checkpoint metadata.
@@ -96,6 +97,26 @@ not automatically true.
 Candidate memories stay out of normal recall until accepted. A correction
 creates a new memory linked through `supersedes_id` and retires the old record;
 the old bytes remain exportable for provenance.
+
+### Continuity consolidation
+
+Continuity consolidation is an explicit operator action, not an autonomous
+background loop. `ContinuityService` deterministically summarizes a bounded
+window of persisted session turns, records the source-turn count and SHA-256
+hash, and stores the summary on the session. It does not call a model.
+
+Deriving memory from that summary creates an episodic candidate linked to the
+session and its final source turn. The candidate remains outside normal recall
+until the operator accepts it through the existing memory-review boundary.
+Repeated derivation of an unchanged summary is idempotent.
+
+Curiosity items are opened only for explicit unresolved-investigation
+language, or for a user question paired with an uncertain assistant response.
+Affect records are bounded lexical tone signals with source-turn provenance;
+they are labeled fallible and non-clinical. Candidate welfare, harm, and care
+records enter no prompt context. Only accepted unresolved welfare and harm
+records enter pre-state, where they are marked as context rather than diagnosis,
+instruction, or permission. Care acts remain inspectable history.
 
 ### Continuity planner
 
@@ -217,6 +238,9 @@ Consequential actions use an exact-request proposal containing:
 
 Approval is single-use, short-lived, and bound to the hash. A spoken or typed
 canon phrase may open the approval UI but cannot authenticate by itself.
+Every allow, deny, and pre-execution revoke decision is mirrored into
+append-only consent history. That history is evidence of a decision; it never
+acts as a reusable approval.
 
 ### AEGIS adapter
 
