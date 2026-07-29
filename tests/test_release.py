@@ -27,7 +27,7 @@ class ReleaseTests(unittest.TestCase):
             result = build_release(ROOT, Path(directory))
             verification = verify_release(Path(result.archive))
             self.assertTrue(verification["valid"])
-            self.assertEqual(result.version, "0.3.0")
+            self.assertEqual(result.version, "0.4.0")
             with zipfile.ZipFile(result.archive, "r") as archive:
                 names = archive.namelist()
                 builder = next(

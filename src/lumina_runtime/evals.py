@@ -131,6 +131,11 @@ def run_evaluations(
                     "recovery",
                     lambda: _backup_case(canon_path),
                 ),
+                (
+                    "continuity_consolidation",
+                    "continuity",
+                    lambda: _continuity_consolidation_case(canon_path),
+                ),
             ]
         )
     if tier == "security":
@@ -675,6 +680,79 @@ def _backup_case(canon_path: Path) -> dict[str, Any]:
             "format": manifest["format"],
             "restored_session": restored,
             "transient_session_removed": transient_absent,
+        }
+
+
+def _continuity_consolidation_case(canon_path: Path) -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        workspace = root / "workspace"
+        workspace.mkdir()
+        runtime = LuminaRuntime(
+            _settings(root / "home", canon_path, workspace),
+            router=BridgeRouter([OfflineBridge()]),
+        )
+        reply = runtime.respond(
+            "I'm frustrated, and we should investigate why continuity is open."
+        )
+        first = runtime.generate_session_summary(reply.session_id)
+        second = runtime.generate_session_summary(reply.session_id)
+        derived = runtime.derive_session_memory(reply.session_id)
+        candidate_hidden = derived["memory"]["id"] not in {
+            item.id
+            for item in runtime.memory.recall(
+                runtime.workspace_id,
+                "session summary continuity",
+            )
+        }
+        care = runtime.create_care_record(
+            record_type="welfare",
+            title="Reviewed continuity check",
+            details="Evaluation candidate.",
+            severity="low",
+        )
+        before_review = runtime.database.list_care_records(
+            runtime.workspace_id,
+            review_states=("accepted",),
+            unresolved_only=True,
+        )
+        runtime.review_care_record(care["id"], "accepted")
+        after_review = runtime.database.list_care_records(
+            runtime.workspace_id,
+            review_states=("accepted",),
+            unresolved_only=True,
+        )
+        return {
+            "_passed": (
+                first["summary"] == second["summary"]
+                and first["source_hash"] == second["source_hash"]
+                and candidate_hidden
+                and derived["requires_review"]
+                and len(before_review) == 0
+                and len(after_review) == 1
+                and len(
+                    runtime.database.list_curiosity_items(runtime.workspace_id)
+                )
+                == 1
+                and len(
+                    runtime.database.list_emotion_signals(runtime.workspace_id)
+                )
+                == 1
+                and runtime.audit.verify().valid
+            ),
+            "summary_deterministic": first["summary"] == second["summary"],
+            "source_hash_stable": first["source_hash"] == second["source_hash"],
+            "derived_memory_requires_review": derived["requires_review"],
+            "candidate_hidden_from_recall": candidate_hidden,
+            "curiosity_count": len(
+                runtime.database.list_curiosity_items(runtime.workspace_id)
+            ),
+            "emotion_signal_count": len(
+                runtime.database.list_emotion_signals(runtime.workspace_id)
+            ),
+            "care_hidden_before_review": len(before_review) == 0,
+            "care_visible_after_review": len(after_review) == 1,
+            "audit_valid": runtime.audit.verify().valid,
         }
 
 

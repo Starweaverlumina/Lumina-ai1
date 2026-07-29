@@ -3,8 +3,8 @@
 ## Identity
 
 - Project: Lumina Runtime
-- Ledger version: 1.2
-- Updated: 2026-07-28
+- Ledger version: 1.3
+- Updated: 2026-07-29
 - Requested scope: A finished local-first personal AI and coding partner
   integrating verified Project Lumina, CTM, Symbiote/Guardian, research-model,
   and AEGIS concepts.
@@ -41,8 +41,8 @@
 | LUM-010 | AEGIS narrow defensive broker adapter | tested | Exact queue, path bounds, replay denial, and signed receipts pass |
 | LUM-011 | CLI and localhost web console | tested | API, mutation marker, origin check, and security headers pass |
 | LUM-012 | Backup, export, restore, and reversible deactivation | tested | Hash tamper, round-trip recovery, readable export, and reactivation pass |
-| LUM-013 | Reproducible core/security/model evaluations | verified | Isolated security tier 16/16; limitations included in report |
-| LUM-014 | GitHub publication | verified | `Starweaverlumina/Lumina-ai1` main commit `85b9a517d764ded958d86c00a5b2057c141b760b` contains the verified v0.2.0 snapshot; v0.3.0 is the current tested release candidate |
+| LUM-013 | Reproducible core/security/model evaluations | verified | Isolated security tier 17/17; limitations included in report |
+| LUM-014 | GitHub publication | verified | `Starweaverlumina/Lumina-ai1` main commit `ae224337` contains the verified v0.3.0 snapshot; v0.4.0 remains a tested local candidate until intentionally published |
 | LUM-015 | Secret-resistant source release | tested | Manifest/ZIP verification and tamper rejection pass |
 | LUM-016 | Branch-aware Inverted Fractal Ball | tested | Seven radial shell spokes, phase retention, exact fiber certificate, non-merging atlas, CTM ambiguity handoff |
 | LUM-017 | Lumina userspace kernel | tested | Boot ID, required/optional health gates, ready/degraded/panic states, operational gate, and reverse-order shutdown tests pass |
@@ -55,6 +55,9 @@
 | LUM-024 | Governed Guardian architecture evolution | tested | Exact proposals, active-base binding, reviewed replay, structural validation, immutable checkpoints, stale-base rejection, and rollback pass |
 | LUM-025 | Observable kernel liveness | tested | Heartbeat probes, component re-checks, probe counter, and bounded event history pass |
 | LUM-026 | Continuity API, CLI, prompt context, and web studio | tested | Goal, review, checkpoint, and kernel routes plus data-only context and browser controls pass |
+| LUM-027 | Forward-compatible continuity-signal schema | tested | New Light Nexus migrates schema 2 → 3 and persists curiosity, affect, consent, and normalized care records |
+| LUM-028 | Deterministic session consolidation | tested | Source-hashed summaries and idempotent, review-gated episodic derivation pass through runtime, CLI, API, and web controls |
+| LUM-029 | Governed consent and care history | tested | Allow/deny/revoke mirroring, candidate-isolated care review, accepted-context gating, resolution, audit, backup, and export pass |
 
 Allowed states: `proposed`, `present`, `implemented`, `tested`, `verified`,
 `blocked`, `missing`.
@@ -81,18 +84,21 @@ Allowed states: `proposed`, `present`, `implemented`, `tested`, `verified`,
 | 2026-07-28 | Correct memory through linked supersession | Preserves provenance and makes changed understanding inspectable | New Light Nexus and Guardian review contracts |
 | 2026-07-28 | Bind neural evolution to the exact active checkpoint | Prevents concurrent/stale proposals, hidden architecture replacement, and unreviewed rollback | Guardian governed-evolution contract |
 | 2026-07-28 | Add explicit schema migrations and kernel heartbeat | Makes durable upgrades and runtime liveness observable instead of implicit | v0.3.0 gap audit |
+| 2026-07-29 | Keep session consolidation deterministic and operator-triggered | Makes source coverage reproducible and prevents an implicit autonomous memory loop | Base44 runtime contract plus least-authority review |
+| 2026-07-29 | Treat lexical affect and care as bounded context, never diagnosis or authority | Preserves useful continuity without converting fallible signals into medical or execution claims | Base44 care contract plus threat model |
+| 2026-07-29 | Mirror each exact approval decision into non-authoritative consent history | Makes allow, deny, and revoke inspectable without weakening single-use approval | Consent and audit contract |
 
 ## Tests
 
 | Test suite | Result | Evidence | Date |
 |---|---|---|---|
-| Python unit/integration/security discovery | 107 / 107 passed | `PYTHONPATH=src python3 -m unittest discover -s tests -q` | 2026-07-28 |
-| Isolated Lumina security evaluation | 16 / 16 passed | `lumina eval --tier security` | 2026-07-28 |
-| Python bytecode compile | passed | `python3 -m compileall -q src tests` | 2026-07-28 |
-| Web console JavaScript parse | passed | `node --check src/lumina_runtime/ui/app.js` | 2026-07-28 |
-| Patch whitespace validation | passed | `git diff --check` | 2026-07-28 |
-| Source release verification | passed | Per-file SHA-256, safe paths, manifest exactness, tamper test | 2026-07-28 |
-| VM source contract | passed | `./vm/verify-vm.sh`; manifest/policy validation and Bash syntax | 2026-07-28 |
+| Python unit/integration/security discovery | 114 / 114 passed | `PYTHONPATH=src python3 -m unittest discover -s tests -q` | 2026-07-29 |
+| Isolated Lumina security evaluation | 17 / 17 passed | `lumina eval --tier security` | 2026-07-29 |
+| Python bytecode compile | passed | `python3 -m compileall -q src tests` | 2026-07-29 |
+| Web console JavaScript parse | passed | `node --check src/lumina_runtime/ui/app.js` | 2026-07-29 |
+| Patch whitespace validation | passed | `git diff --check` | 2026-07-29 |
+| Source release verification | passed | Per-file SHA-256, safe paths, manifest exactness, tamper test | 2026-07-29 |
+| VM source contract | passed | `./vm/verify-vm.sh`; manifest/policy validation and Bash syntax | 2026-07-29 |
 
 The live Ollama, Anthropic, and generic endpoints have not been exercised.
 No local Ollama executable or model weights are installed in the build
@@ -111,19 +117,21 @@ environment. No comparative ChatGPT, Claude, or Claude Code run has occurred.
 
 - Architecture, heartbeat-capable userspace kernel, reviewed and
   provenance-preserving memory, persona, bridges, continuity planner,
+  deterministic session consolidation, persistent curiosity and lexical affect,
+  consent history, review-gated care records,
   trainable and rollback-capable Guardian neural core, branch-aware Inverted
   Fractal Ball, CTM-inspired deliberation, specialist lab, tools, consent,
   audit, AEGIS adapter, CLI, continuity web console, backup/recovery,
   evaluations, hardened VM build/boot contract, and release packaging are
   present.
-- Automated result: 107/107 tests plus 16/16 isolated security evaluations.
+- Automated result: 114/114 tests plus 17/17 isolated security evaluations.
 - Live-model blocker: install and start Ollama with a compatible local model,
   or explicitly configure an optional provider.
 - Live-VM blocker: build and boot the qcow2 on a KVM-capable deployment host
   using a verified Ubuntu base image and the operator's SSH public key.
 - Comparative blocker: same-task runs against named assistant products have
   not been authorized or captured.
-- Publication state before the v0.3.0 push: the complete v0.2.0 snapshot is
-  verified on `Starweaverlumina/Lumina-ai1` at
-  `85b9a517d764ded958d86c00a5b2057c141b760b`; this ledger accompanies the
-  exact tested v0.3.0 candidate.
+- Publication state: the complete v0.3.0 snapshot is verified on
+  `Starweaverlumina/Lumina-ai1` main at `ae224337`; this ledger accompanies the
+  exact tested v0.4.0 candidate on local branch
+  `agent/continuity-consolidation`, which has not been pushed.

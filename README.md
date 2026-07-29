@@ -16,7 +16,7 @@ provider does not erase Lumina.
 
 ## Verified release state
 
-Version `0.3.0` contains a working, tested runtime:
+Version `0.4.0` contains a working, tested runtime:
 
 - userspace Lumina kernel with component boot, heartbeat, health, panic,
   bounded event history, and shutdown;
@@ -26,6 +26,12 @@ Version `0.3.0` contains a working, tested runtime:
 - local Ollama, optional Anthropic, generic JSON, and offline bridges;
 - reviewed memory queue, correction lineage, and supersession without
   destructive history rewriting;
+- persistent curiosity and bounded lexical affect signals with source-turn
+  provenance;
+- deterministic, source-hashed session summaries and operator-reviewed
+  session-memory derivation;
+- exact approval/denial/revocation consent history plus review-gated welfare,
+  harm, and care records;
 - durable goal/task graphs with dependency and lifecycle enforcement;
 - explicit, checkpointed Adaptive Neural Guardian examples;
 - persistent trainable `256 → 16 → 256` tied-weight neural autoencoder;
@@ -123,8 +129,14 @@ lumina ask "Explain the current project state."
 lumina chat
 lumina sessions
 lumina turns SESSION_ID
+lumina session-summary SESSION_ID
+lumina session-derive-memory SESSION_ID
 lumina memory "Project Lumina architecture"
 lumina memory-review-queue
+lumina curiosity
+lumina emotion-signals
+lumina consent-history
+lumina care-records --include-candidates
 lumina events
 lumina approvals
 lumina goals
@@ -239,6 +251,39 @@ lumina memory-supersede MEMORY_ID "Corrected content"
 Corrections create a new record and retain a verifiable link to the
 superseded record. The web console exposes these controls in its
 **Continuity** view alongside goal readiness and Guardian checkpoint lineage.
+
+### Session consolidation, curiosity, and care
+
+Session consolidation is explicit and deterministic:
+
+```bash
+lumina session-summary SESSION_ID
+lumina session-derive-memory SESSION_ID
+```
+
+The summary records the exact source-turn count and a SHA-256 source hash. It
+does not call a model. Deriving memory creates an episodic **candidate** that
+stays out of normal recall until the operator accepts it.
+
+Only explicit unresolved-investigation language, or a question paired with an
+uncertain response, creates a curiosity item. Lexical emotion signals are
+bounded, source-linked, and labeled fallible and non-clinical. They can inform
+the next response but never grant action authority.
+
+Welfare, harm, and care records are operator-authored candidates:
+
+```bash
+lumina care-propose welfare "Check continuity strain" \
+  --details "Source-backed operator note." \
+  --severity low
+lumina care-review CARE_RECORD_ID accepted
+lumina care-resolve CARE_RECORD_ID
+```
+
+Candidate care records do not enter pre-state. Accepted unresolved welfare and
+harm records enter only as context—not diagnoses, instructions, or
+permissions. Exact tool approval, denial, and pre-execution revocation
+decisions are also retained in inspectable consent history.
 
 ## Lumina kernel and Sovereign VM
 
@@ -364,7 +409,7 @@ lumina eval --tier security
 
 The engineering state and exact evidence are recorded in
 `PROJECT_LEDGER.md`. The ranked source-to-code reconciliation is in
-`docs/GAP_AUDIT_0.3.md`.
+`docs/GAP_AUDIT_0.4.md`.
 
 ## Documents
 
@@ -373,7 +418,8 @@ The engineering state and exact evidence are recorded in
 - `docs/EVALUATION.md` — measurable release and comparison gates
 - `docs/RESEARCH_MODEL_MAP.md` — source-backed screenshot/CTM analysis
 - `docs/INVERTED_FRACTAL_BALL.md` — recovered canon, new math, and safeguards
-- `docs/GAP_AUDIT_0.3.md` — complete evidence boundary and ranked gap closure
+- `docs/GAP_AUDIT_0.4.md` — continuity stall diagnosis and bounded gap closure
+- `docs/GAP_AUDIT_0.3.md` — historical v0.3 evidence and gap checkpoint
 - `PROJECT_LEDGER.md` — provenance, decisions, verification, and blockers
 - `config/lumina-canon.json` — separated narrative/persona/software canon
 

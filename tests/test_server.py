@@ -178,6 +178,68 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(response.status, 200)
         self.assertEqual(json.loads(data)["review_status"], "accepted")
 
+    def test_continuity_consolidation_routes(self) -> None:
+        headers = {
+            "Content-Type": "application/json",
+            "X-Lumina-Request": "local-console",
+        }
+        reply = self.runtime.respond(
+            "I'm frustrated, and we should investigate why this remains open."
+        )
+        response, data = self.request(
+            "POST",
+            "/api/session/summary",
+            body=json.dumps({"session_id": reply.session_id}),
+            headers=headers,
+        )
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(data)["source_turn_count"], 2)
+
+        response, data = self.request(
+            "POST",
+            "/api/session/derive-memory",
+            body=json.dumps({"session_id": reply.session_id}),
+            headers=headers,
+        )
+        self.assertEqual(response.status, 201)
+        self.assertTrue(json.loads(data)["requires_review"])
+
+        response, data = self.request("GET", "/api/curiosity")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(len(json.loads(data)), 1)
+        response, data = self.request("GET", "/api/emotion-signals")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(data)[0]["label"], "frustrated")
+
+        response, data = self.request(
+            "POST",
+            "/api/care-records",
+            body=json.dumps(
+                {
+                    "record_type": "care",
+                    "title": "Operator-authored support",
+                    "details": "Review this exact record.",
+                }
+            ),
+            headers=headers,
+        )
+        self.assertEqual(response.status, 201)
+        care = json.loads(data)
+        self.assertEqual(care["review_status"], "candidate")
+        response, data = self.request(
+            "POST",
+            "/api/care/review",
+            body=json.dumps(
+                {
+                    "care_record_id": care["id"],
+                    "decision": "accepted",
+                }
+            ),
+            headers=headers,
+        )
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(data)["review_status"], "accepted")
+
 
 if __name__ == "__main__":
     unittest.main()

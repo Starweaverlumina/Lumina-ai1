@@ -68,6 +68,34 @@ class AuditApprovalTests(unittest.TestCase):
             decider="christopher-local",
         )
         self.assertEqual(approved.status, "approved")
+        consent = self.db.list_consent_records(self.workspace_id)
+        self.assertEqual(consent[0]["decision"], "allow")
+        self.assertEqual(consent[0]["request_hash"], proposal.request_hash)
+        self.assertEqual(consent[0]["scope"]["proposal_id"], proposal.id)
+
+    def test_denial_and_revocation_persist_consent_history(self) -> None:
+        denied = self.proposal()
+        self.approvals.deny(
+            denied.id,
+            decider="christopher-local",
+            reason="Not approved.",
+        )
+        approved = self.proposal()
+        self.approvals.approve(
+            approved.id,
+            request_hash=approved.request_hash,
+            decider="christopher-local",
+        )
+        self.approvals.deny(
+            approved.id,
+            decider="christopher-local",
+            reason="Approval revoked before use.",
+        )
+        decisions = [
+            item["decision"]
+            for item in self.db.list_consent_records(self.workspace_id)
+        ]
+        self.assertCountEqual(decisions, ["revoke", "allow", "deny"])
 
     def test_approval_cannot_be_replayed(self) -> None:
         proposal = self.proposal()

@@ -1,6 +1,7 @@
 """Project Lumina local-first AI runtime."""
 
 from .config import Settings
+from .continuity import ContinuityService
 from .db import Database
 from .fractal import FiberAtlas, InvertedFractalBall, KellerFiberMap
 from .kernel import KernelState, LuminaKernel
@@ -11,6 +12,7 @@ from .planning import GoalPlan, GoalTask, PlanningService
 
 __all__ = [
     "Database",
+    "ContinuityService",
     "FiberAtlas",
     "HashingEmbedder",
     "InvertedFractalBall",
@@ -26,4 +28,4 @@ __all__ = [
     "Settings",
 ]
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

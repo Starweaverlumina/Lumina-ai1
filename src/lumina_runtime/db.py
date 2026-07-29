@@ -6,11 +6,11 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator, Sequence
+from typing import Any, Iterator, Mapping, Sequence
 
 from .utils import canonical_json, clamp, new_id, redact_secrets, utc_now
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _SCHEMA_V1 = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -281,6 +281,39 @@ CREATE INDEX IF NOT EXISTS idx_goal_tasks_goal_status
     ON goal_tasks(goal_id, status, position);
 """
 
+_MIGRATION_V3 = """
+CREATE TABLE IF NOT EXISTS care_records (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+    source_turn_id TEXT REFERENCES turns(id) ON DELETE SET NULL,
+    record_type TEXT NOT NULL
+        CHECK (record_type IN ('welfare', 'harm', 'care')),
+    title TEXT NOT NULL,
+    details TEXT NOT NULL DEFAULT '',
+    severity TEXT NOT NULL DEFAULT 'info'
+        CHECK (severity IN ('info', 'low', 'medium', 'high', 'critical')),
+    impact_score REAL NOT NULL DEFAULT 0.0
+        CHECK (impact_score >= 0.0 AND impact_score <= 1.0),
+    review_status TEXT NOT NULL DEFAULT 'candidate'
+        CHECK (review_status IN ('candidate', 'accepted', 'rejected')),
+    resolved INTEGER NOT NULL DEFAULT 0 CHECK (resolved IN (0, 1)),
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_care_workspace_type_state
+    ON care_records(workspace_id, record_type, review_status, resolved);
+CREATE INDEX IF NOT EXISTS idx_curiosity_workspace_status
+    ON curiosity_items(workspace_id, status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_emotion_workspace_detected
+    ON emotion_signals(workspace_id, detected_at);
+CREATE INDEX IF NOT EXISTS idx_consent_workspace_created
+    ON consent_records(workspace_id, created_at);
+"""
+
 
 def _execute_schema_statements(
     connection: sqlite3.Connection,
@@ -341,10 +374,19 @@ class Database:
                 _execute_schema_statements(connection, _MIGRATION_V2)
                 connection.execute(
                     "INSERT INTO schema_meta(version, applied_at) VALUES (?, ?)",
+                    (2, utc_now()),
+                )
+                version = 2
+            else:
+                _execute_schema_statements(connection, _MIGRATION_V2)
+            if version == 2:
+                _execute_schema_statements(connection, _MIGRATION_V3)
+                connection.execute(
+                    "INSERT INTO schema_meta(version, applied_at) VALUES (?, ?)",
                     (SCHEMA_VERSION, utc_now()),
                 )
             else:
-                _execute_schema_statements(connection, _MIGRATION_V2)
+                _execute_schema_statements(connection, _MIGRATION_V3)
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -465,6 +507,34 @@ class Database:
                 WHERE id = ?
                 """,
                 (status, ended_at, timestamp, session_id),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError(f"unknown session: {session_id}")
+        session = self.get_session(session_id)
+        assert session is not None
+        return session
+
+    def set_session_summary(
+        self,
+        session_id: str,
+        *,
+        workspace_id: str,
+        summary: str,
+    ) -> dict[str, Any]:
+        """Store a bounded derived summary without changing session lifecycle."""
+
+        clean_summary = summary.strip()
+        if not clean_summary:
+            raise ValueError("session summary cannot be empty")
+        if len(clean_summary) > 20_000:
+            raise ValueError("session summary exceeds 20000 characters")
+        with self.connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE sessions SET summary = ?, updated_at = ?
+                WHERE id = ? AND workspace_id = ?
+                """,
+                (clean_summary, utc_now(), session_id, workspace_id),
             )
             if cursor.rowcount != 1:
                 raise KeyError(f"unknown session: {session_id}")
@@ -630,6 +700,7 @@ class Database:
         *,
         kinds: Sequence[str] | None = None,
         states: Sequence[str] = ("accepted",),
+        session_id: str | None = None,
         limit: int = 1000,
     ) -> list[dict[str, Any]]:
         clauses = ["workspace_id = ?"]
@@ -642,6 +713,9 @@ class Database:
             placeholders = ",".join("?" for _ in states)
             clauses.append(f"review_status IN ({placeholders})")
             values.extend(states)
+        if session_id is not None:
+            clauses.append("session_id = ?")
+            values.append(session_id)
         limit = max(1, min(int(limit), 10000))
         values.append(limit)
         with self.connect() as connection:
@@ -649,7 +723,7 @@ class Database:
                 f"""
                 SELECT * FROM memories
                 WHERE {' AND '.join(clauses)}
-                ORDER BY updated_at DESC
+                ORDER BY updated_at DESC, id
                 LIMIT ?
                 """,
                 values,
@@ -842,6 +916,419 @@ class Database:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def add_curiosity_item(
+        self,
+        *,
+        workspace_id: str,
+        question: str,
+        rationale: str = "",
+        session_id: str | None = None,
+        source_turn_id: str | None = None,
+    ) -> str:
+        clean_question = question.strip()
+        if not clean_question:
+            raise ValueError("curiosity question cannot be empty")
+        if len(clean_question) > 4_000 or len(rationale) > 10_000:
+            raise ValueError("curiosity item exceeds its size limit")
+        item_id = new_id("curiosity")
+        timestamp = utc_now()
+        with self.connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO curiosity_items(
+                    id, workspace_id, session_id, source_turn_id,
+                    question, rationale, status, answer_summary,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 'open', '', ?, ?)
+                """,
+                (
+                    item_id,
+                    workspace_id,
+                    session_id,
+                    source_turn_id,
+                    clean_question,
+                    rationale.strip(),
+                    timestamp,
+                    timestamp,
+                ),
+            )
+        return item_id
+
+    def list_curiosity_items(
+        self,
+        workspace_id: str,
+        *,
+        statuses: Sequence[str] = ("open", "researching"),
+        session_id: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        allowed = {"open", "researching", "answered", "archived"}
+        if any(status not in allowed for status in statuses):
+            raise ValueError("unsupported curiosity status")
+        clauses = ["workspace_id = ?"]
+        values: list[Any] = [workspace_id]
+        if statuses:
+            placeholders = ",".join("?" for _ in statuses)
+            clauses.append(f"status IN ({placeholders})")
+            values.extend(statuses)
+        if session_id is not None:
+            clauses.append("session_id = ?")
+            values.append(session_id)
+        values.append(max(1, min(int(limit), 1000)))
+        with self.connect() as connection:
+            rows = connection.execute(
+                f"""
+                SELECT * FROM curiosity_items
+                WHERE {' AND '.join(clauses)}
+                ORDER BY updated_at DESC, id
+                LIMIT ?
+                """,
+                values,
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def set_curiosity_status(
+        self,
+        item_id: str,
+        *,
+        workspace_id: str,
+        status: str,
+        answer_summary: str = "",
+    ) -> dict[str, Any]:
+        if status not in {"open", "researching", "answered", "archived"}:
+            raise ValueError("unsupported curiosity status")
+        if len(answer_summary) > 10_000:
+            raise ValueError("curiosity answer exceeds 10000 characters")
+        with self.connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE curiosity_items
+                SET status = ?, answer_summary = ?, updated_at = ?
+                WHERE id = ? AND workspace_id = ?
+                """,
+                (
+                    status,
+                    answer_summary.strip(),
+                    utc_now(),
+                    item_id,
+                    workspace_id,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError(f"unknown curiosity item: {item_id}")
+            row = connection.execute(
+                "SELECT * FROM curiosity_items WHERE id = ?",
+                (item_id,),
+            ).fetchone()
+        assert row is not None
+        return dict(row)
+
+    def add_emotion_signal(
+        self,
+        *,
+        workspace_id: str,
+        label: str,
+        description: str,
+        intensity: float,
+        session_id: str | None = None,
+        source_turn_id: str | None = None,
+    ) -> str:
+        clean_label = label.strip().lower()
+        if not clean_label or len(clean_label) > 100:
+            raise ValueError("emotion label is required and must be at most 100 characters")
+        if not description.strip() or len(description) > 2_000:
+            raise ValueError(
+                "emotion description is required and must be at most 2000 characters"
+            )
+        signal_id = new_id("emotion")
+        with self.connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO emotion_signals(
+                    id, workspace_id, session_id, source_turn_id,
+                    label, description, intensity, detected_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    signal_id,
+                    workspace_id,
+                    session_id,
+                    source_turn_id,
+                    clean_label,
+                    description.strip(),
+                    clamp(intensity),
+                    utc_now(),
+                ),
+            )
+        return signal_id
+
+    def list_emotion_signals(
+        self,
+        workspace_id: str,
+        *,
+        session_id: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        clauses = ["workspace_id = ?"]
+        values: list[Any] = [workspace_id]
+        if session_id is not None:
+            clauses.append("session_id = ?")
+            values.append(session_id)
+        values.append(max(1, min(int(limit), 1000)))
+        with self.connect() as connection:
+            rows = connection.execute(
+                f"""
+                SELECT * FROM emotion_signals
+                WHERE {' AND '.join(clauses)}
+                ORDER BY detected_at DESC, id
+                LIMIT ?
+                """,
+                values,
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def add_consent_record(
+        self,
+        *,
+        workspace_id: str,
+        category: str,
+        decision: str,
+        scope: Mapping[str, Any],
+        session_id: str | None = None,
+        request_hash: str | None = None,
+        expires_at: str | None = None,
+        _connection: sqlite3.Connection | None = None,
+    ) -> str:
+        if decision not in {"allow", "deny", "revoke"}:
+            raise ValueError("consent decision must be allow, deny, or revoke")
+        clean_category = category.strip()
+        if not clean_category or len(clean_category) > 200:
+            raise ValueError("consent category is required and must be at most 200 characters")
+        record_id = new_id("consent")
+        values = (
+            record_id,
+            workspace_id,
+            session_id,
+            clean_category,
+            decision,
+            canonical_json(redact_secrets(dict(scope))),
+            request_hash,
+            utc_now(),
+            expires_at,
+        )
+
+        def insert(connection: sqlite3.Connection) -> None:
+            connection.execute(
+                """
+                INSERT INTO consent_records(
+                    id, workspace_id, session_id, category, decision,
+                    scope_json, request_hash, created_at, expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                values,
+            )
+        if _connection is None:
+            with self.connect() as connection:
+                insert(connection)
+        else:
+            insert(_connection)
+        return record_id
+
+    def list_consent_records(
+        self,
+        workspace_id: str,
+        *,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        with self.connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM consent_records
+                WHERE workspace_id = ?
+                ORDER BY created_at DESC, id
+                LIMIT ?
+                """,
+                (workspace_id, max(1, min(int(limit), 1000))),
+            ).fetchall()
+        output: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            item["scope"] = json.loads(item.pop("scope_json"))
+            output.append(item)
+        return output
+
+    def add_care_record(
+        self,
+        *,
+        workspace_id: str,
+        record_type: str,
+        title: str,
+        details: str = "",
+        severity: str = "info",
+        impact_score: float = 0.0,
+        review_status: str = "candidate",
+        created_by: str,
+        session_id: str | None = None,
+        source_turn_id: str | None = None,
+    ) -> str:
+        if record_type not in {"welfare", "harm", "care"}:
+            raise ValueError("care record type must be welfare, harm, or care")
+        if severity not in {"info", "low", "medium", "high", "critical"}:
+            raise ValueError("unsupported care record severity")
+        if review_status not in {"candidate", "accepted", "rejected"}:
+            raise ValueError("unsupported care record review status")
+        clean_title = title.strip()
+        if not clean_title or len(clean_title) > 500:
+            raise ValueError("care record title is required and must be at most 500 characters")
+        if len(details) > 20_000:
+            raise ValueError("care record details exceed 20000 characters")
+        record_id = new_id("care")
+        timestamp = utc_now()
+        with self.connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO care_records(
+                    id, workspace_id, session_id, source_turn_id,
+                    record_type, title, details, severity, impact_score,
+                    review_status, resolved, created_by, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+                """,
+                (
+                    record_id,
+                    workspace_id,
+                    session_id,
+                    source_turn_id,
+                    record_type,
+                    clean_title,
+                    details.strip(),
+                    severity,
+                    clamp(impact_score),
+                    review_status,
+                    created_by.strip() or "local-operator",
+                    timestamp,
+                    timestamp,
+                ),
+            )
+        return record_id
+
+    def list_care_records(
+        self,
+        workspace_id: str,
+        *,
+        record_types: Sequence[str] = ("welfare", "harm", "care"),
+        review_states: Sequence[str] = ("accepted",),
+        session_id: str | None = None,
+        unresolved_only: bool = False,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        allowed_types = {"welfare", "harm", "care"}
+        allowed_states = {"candidate", "accepted", "rejected"}
+        if any(item not in allowed_types for item in record_types):
+            raise ValueError("unsupported care record type")
+        if any(item not in allowed_states for item in review_states):
+            raise ValueError("unsupported care record review state")
+        clauses = ["workspace_id = ?"]
+        values: list[Any] = [workspace_id]
+        if record_types:
+            placeholders = ",".join("?" for _ in record_types)
+            clauses.append(f"record_type IN ({placeholders})")
+            values.extend(record_types)
+        if review_states:
+            placeholders = ",".join("?" for _ in review_states)
+            clauses.append(f"review_status IN ({placeholders})")
+            values.extend(review_states)
+        if session_id is not None:
+            clauses.append("session_id = ?")
+            values.append(session_id)
+        if unresolved_only:
+            clauses.append("resolved = 0")
+        values.append(max(1, min(int(limit), 1000)))
+        with self.connect() as connection:
+            rows = connection.execute(
+                f"""
+                SELECT * FROM care_records
+                WHERE {' AND '.join(clauses)}
+                ORDER BY updated_at DESC, id
+                LIMIT ?
+                """,
+                values,
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_care_record(
+        self,
+        record_id: str,
+        *,
+        workspace_id: str,
+    ) -> dict[str, Any] | None:
+        with self.connect() as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM care_records
+                WHERE id = ? AND workspace_id = ?
+                """,
+                (record_id, workspace_id),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def review_care_record(
+        self,
+        record_id: str,
+        *,
+        workspace_id: str,
+        decision: str,
+    ) -> dict[str, Any]:
+        if decision not in {"accepted", "rejected"}:
+            raise ValueError("care review decision must be accepted or rejected")
+        with self.connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE care_records SET review_status = ?, updated_at = ?
+                WHERE id = ? AND workspace_id = ? AND review_status = 'candidate'
+                """,
+                (decision, utc_now(), record_id, workspace_id),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("care record is missing or no longer a candidate")
+            row = connection.execute(
+                "SELECT * FROM care_records WHERE id = ?",
+                (record_id,),
+            ).fetchone()
+        assert row is not None
+        return dict(row)
+
+    def resolve_care_record(
+        self,
+        record_id: str,
+        *,
+        workspace_id: str,
+        resolved: bool = True,
+    ) -> dict[str, Any]:
+        timestamp = utc_now()
+        with self.connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE care_records
+                SET resolved = ?, resolved_at = ?, updated_at = ?
+                WHERE id = ? AND workspace_id = ? AND review_status = 'accepted'
+                """,
+                (
+                    int(bool(resolved)),
+                    timestamp if resolved else None,
+                    timestamp,
+                    record_id,
+                    workspace_id,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("only an accepted care record can change resolution")
+            row = connection.execute(
+                "SELECT * FROM care_records WHERE id = ?",
+                (record_id,),
+            ).fetchone()
+        assert row is not None
+        return dict(row)
+
     def add_event(
         self,
         *,
@@ -924,6 +1411,23 @@ class Database:
                 "goal_tasks": (
                     "SELECT COUNT(*) AS count FROM goal_tasks "
                     "WHERE workspace_id = ?"
+                ),
+                "open_curiosity": (
+                    "SELECT COUNT(*) AS count FROM curiosity_items "
+                    "WHERE workspace_id = ? AND status IN ('open', 'researching')"
+                ),
+                "emotion_signals": (
+                    "SELECT COUNT(*) AS count FROM emotion_signals "
+                    "WHERE workspace_id = ?"
+                ),
+                "consent_records": (
+                    "SELECT COUNT(*) AS count FROM consent_records "
+                    "WHERE workspace_id = ?"
+                ),
+                "open_care_records": (
+                    "SELECT COUNT(*) AS count FROM care_records "
+                    "WHERE workspace_id = ? AND review_status = 'accepted' "
+                    "AND resolved = 0 AND record_type IN ('welfare', 'harm')"
                 ),
             }
             return {

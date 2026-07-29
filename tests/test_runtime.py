@@ -186,6 +186,104 @@ class RuntimeTests(unittest.TestCase):
         )
         self.assertEqual(recorded.tasks[0].status, "pending")
 
+    def test_curiosity_and_emotion_are_persisted_as_bounded_context(self) -> None:
+        first = self.runtime.respond(
+            "I'm frustrated, and we need to investigate why the bridge failed."
+        )
+        curiosity = self.runtime.database.list_curiosity_items(
+            self.runtime.workspace_id,
+            session_id=first.session_id,
+        )
+        emotions = self.runtime.database.list_emotion_signals(
+            self.runtime.workspace_id,
+            session_id=first.session_id,
+        )
+        self.assertEqual(len(curiosity), 1)
+        self.assertEqual(emotions[0]["label"], "frustrated")
+        events = self.runtime.database.list_events(
+            self.runtime.workspace_id,
+            session_id=first.session_id,
+        )
+        self.assertIn(
+            "curiosity_opened",
+            {event["event_type"] for event in events},
+        )
+        self.assertIn(
+            "emotion_signal_recorded",
+            {event["event_type"] for event in events},
+        )
+
+        self.runtime.respond("What continuity context is available?", first.session_id)
+        prompt = self.bridge.last_request.system_prompt
+        self.assertIn("Open curiosity items", prompt)
+        self.assertIn("fallible and non-clinical", prompt)
+        self.assertIn("do not claim research occurred", prompt)
+
+    def test_session_summary_memory_is_deterministic_and_review_gated(self) -> None:
+        reply = self.runtime.respond("Remember that the release marker is violet.")
+        self.runtime.respond(
+            "We need to investigate whether the package verifies.",
+            reply.session_id,
+        )
+        summary = self.runtime.generate_session_summary(reply.session_id)
+        self.assertIn("Session summary (deterministic", summary["summary"])
+        self.assertEqual(summary["source_turn_count"], 4)
+        session = self.runtime.database.get_session(reply.session_id)
+        self.assertEqual(session["summary"], summary["summary"])
+
+        derived = self.runtime.derive_session_memory(reply.session_id)
+        self.assertTrue(derived["created"])
+        self.assertTrue(derived["requires_review"])
+        self.assertEqual(derived["memory"]["review_status"], "candidate")
+        self.assertNotIn(
+            derived["memory"]["id"],
+            {
+                hit.id
+                for hit in self.runtime.memory.recall(
+                    self.runtime.workspace_id,
+                    "session summary release marker",
+                )
+            },
+        )
+        repeated = self.runtime.derive_session_memory(reply.session_id)
+        self.assertFalse(repeated["created"])
+        self.assertEqual(
+            repeated["memory"]["id"],
+            derived["memory"]["id"],
+        )
+
+    def test_care_records_require_review_and_can_be_resolved(self) -> None:
+        candidate = self.runtime.create_care_record(
+            record_type="welfare",
+            title="Operator-authored continuity check",
+            details="Review before this enters pre-state.",
+            severity="medium",
+        )
+        self.assertEqual(candidate["review_status"], "candidate")
+        self.runtime.respond("Show current continuity context.")
+        self.assertNotIn(
+            "Operator-authored continuity check",
+            self.bridge.last_request.system_prompt,
+        )
+
+        accepted = self.runtime.review_care_record(
+            candidate["id"],
+            "accepted",
+        )
+        self.assertEqual(accepted["review_status"], "accepted")
+        self.runtime.respond("Show the reviewed care context.")
+        self.assertIn(
+            "Operator-authored continuity check",
+            self.bridge.last_request.system_prompt,
+        )
+        resolved = self.runtime.resolve_care_record(candidate["id"])
+        self.assertEqual(resolved["resolved"], 1)
+        self.runtime.respond("Show unresolved care context.")
+        self.assertNotIn(
+            "Operator-authored continuity check",
+            self.bridge.last_request.system_prompt,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
