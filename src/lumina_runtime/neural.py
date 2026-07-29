@@ -38,7 +38,10 @@ class AssociativeNeuralCore:
     ):
         if dimensions < 32 or dimensions > 2048:
             raise ValueError("neural dimensions must be between 32 and 2048")
-        hidden = hidden_dimensions or min(16, max(4, dimensions // 4))
+        if hidden_dimensions is None:
+            hidden = min(16, max(4, dimensions // 4))
+        else:
+            hidden = hidden_dimensions
         if hidden < 2 or hidden > 128 or hidden >= dimensions:
             raise ValueError(
                 "hidden dimensions must be between 2 and 128 and smaller "

@@ -159,6 +159,33 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.runtime.respond("This must not run after shutdown.")
 
+    def test_consequential_actions_are_blocked_when_kernel_is_not_operational(
+        self,
+    ) -> None:
+        self.runtime.shutdown()
+        with self.assertRaises(RuntimeError):
+            self.runtime.guardian_learn(
+                user_input="How should we preserve continuity?",
+                assistant_response="Use verified local checkpoints.",
+                quality=0.95,
+            )
+        with self.assertRaises(RuntimeError):
+            self.runtime.set_session_status("nonexistent-session", "deactivated")
+        with self.assertRaises(RuntimeError):
+            self.runtime.approve_proposal(
+                "nonexistent-proposal", request_hash="deadbeef"
+            )
+        with self.assertRaises(RuntimeError):
+            self.runtime.apply_proposal(
+                "nonexistent-proposal", request_hash="deadbeef"
+            )
+        # Denying a proposal only reduces risk, so it stays available even
+        # when the kernel is not operational: it still reaches the approvals
+        # layer and fails with KeyError (unknown proposal), not the kernel's
+        # RuntimeError, proving it was never gated in the first place.
+        with self.assertRaises(KeyError):
+            self.runtime.deny_proposal("nonexistent-proposal")
+
 
 if __name__ == "__main__":
     unittest.main()

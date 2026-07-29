@@ -311,6 +311,7 @@ class LuminaRuntime:
         quality: float = 0.5,
         namespace: str = "project-lumina",
     ):
+        self.kernel.require_operational()
         return self.guardian.learn_interaction(
             workspace_id=self.workspace_id,
             namespace=namespace,
@@ -320,6 +321,7 @@ class LuminaRuntime:
         )
 
     def set_session_status(self, session_id: str, status: str) -> dict[str, Any]:
+        self.kernel.require_operational()
         session = self.database.set_session_status(session_id, status)
         self.audit.append(
             event_type="session_status_changed",
@@ -337,6 +339,7 @@ class LuminaRuntime:
         request_hash: str,
         actor: str = "christopher-local",
     ) -> dict[str, Any]:
+        self.kernel.require_operational()
         return asdict(
             self.approvals.approve(
                 proposal_id,
@@ -366,6 +369,7 @@ class LuminaRuntime:
         *,
         request_hash: str,
     ) -> dict[str, Any]:
+        self.kernel.require_operational()
         return self.tools.apply_approved(
             proposal_id,
             request_hash=request_hash,

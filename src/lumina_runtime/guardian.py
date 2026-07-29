@@ -344,6 +344,11 @@ class GuardianService:
             return None
         if core.dimensions != self.embedder.dimensions:
             return None
+        if (
+            len(core.weights) != core.hidden_dimensions
+            or len(core.hidden_bias) != core.hidden_dimensions
+        ):
+            return None
         return core
 
     def _checkpoint(

@@ -215,3 +215,15 @@ the more consequential surface is the one with no gate.
 4. Cap stored Guardian examples (or move centroid maintenance off the hot path) and
    rate-limit `/api/guardian/learn` (#17).
 5. #18–#21 are routine hardening, not release-blocking on their own.
+
+(Findings #14 and #15 were fixed and merged into this branch after this report was
+written: `guardian_learn`/`set_session_status`/`approve_proposal`/`apply_proposal` now
+call `kernel.require_operational()` — `deny_proposal` and `shutdown` were deliberately
+left ungated, since denial only reduces risk and shutdown needs its own broader
+reachability; and `AssociativeNeuralCore.__init__` no longer treats an explicit
+`hidden_dimensions=0` the same as "unset," so a checkpoint with that shape is now
+rejected with `ValueError` at load time instead of corrupting the live object, with
+`GuardianService._load_neural_core` also gaining a belt-and-suspenders shape check so
+any future inconsistency degrades to "no neural core" instead of crashing `recall()`.
+See the regression tests in `tests/test_runtime.py`, `tests/test_neural.py`, and
+`tests/test_guardian_ctm.py`, and the commit history. Findings #16–#21 remain open.)

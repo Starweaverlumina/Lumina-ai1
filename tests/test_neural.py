@@ -57,6 +57,21 @@ class NeuralCoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             core.train(bad)
 
+    def test_rejects_checkpoint_with_zero_hidden_dimensions(self) -> None:
+        core = AssociativeNeuralCore(dimensions=32, hidden_dimensions=8)
+        state = dict(
+            core.export_state(),
+            hidden_dimensions=0,
+            weights=[],
+            hidden_bias=[],
+        )
+        with self.assertRaises(ValueError):
+            AssociativeNeuralCore.from_state(state)
+
+    def test_explicit_hidden_dimensions_is_not_treated_as_unset(self) -> None:
+        with self.assertRaises(ValueError):
+            AssociativeNeuralCore(dimensions=32, hidden_dimensions=0)
+
 
 if __name__ == "__main__":
     unittest.main()

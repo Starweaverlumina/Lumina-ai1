@@ -8,6 +8,7 @@ from lumina_runtime.audit import AuditChain
 from lumina_runtime.ctm import CTMConfig, CTMDeliberator
 from lumina_runtime.db import Database
 from lumina_runtime.guardian import GuardianService
+from lumina_runtime.utils import canonical_json, new_id, sha256_text, utc_now
 
 
 class GuardianCTMTests(unittest.TestCase):
@@ -64,6 +65,75 @@ class GuardianCTMTests(unittest.TestCase):
             ),
             [],
         )
+
+    def test_recall_survives_a_malformed_neural_checkpoint(self) -> None:
+        dimensions = self.guardian.embedder.dimensions
+        vector = self.guardian.embedder.encode(
+            "What is the New Light Nexus?\nIt is Lumina's persistent continuity store."
+        )
+        with self.db.connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO guardian_examples(
+                    id, workspace_id, namespace, input_text, response_text,
+                    quality, vector_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    new_id("gex"),
+                    self.workspace_id,
+                    "project-lumina",
+                    "What is the New Light Nexus?",
+                    "It is Lumina's persistent continuity store.",
+                    0.9,
+                    canonical_json(vector),
+                    utc_now(),
+                ),
+            )
+        malformed_state = {
+            "schema_version": 2,
+            "namespace": "project-lumina",
+            "dimensions": dimensions,
+            "example_count": 1,
+            "centroid": [0.0] * dimensions,
+            "neural_core": {
+                "schema_version": 1,
+                "network_type": "tied-tanh-autoencoder",
+                "dimensions": dimensions,
+                "hidden_dimensions": 0,
+                "seed": "corrupt",
+                "weights": [],
+                "hidden_bias": [],
+                "output_bias": [0.0] * dimensions,
+                "training_steps": 0,
+                "last_loss": None,
+            },
+        }
+        state_json = canonical_json(malformed_state)
+        with self.db.connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO guardian_checkpoints(
+                    id, workspace_id, namespace, state_json, state_hash,
+                    parent_id, created_at
+                ) VALUES (?, ?, ?, ?, ?, NULL, ?)
+                """,
+                (
+                    new_id("gcp"),
+                    self.workspace_id,
+                    "project-lumina",
+                    state_json,
+                    sha256_text(state_json),
+                    utc_now(),
+                ),
+            )
+        recalls = self.guardian.recall(
+            workspace_id=self.workspace_id,
+            namespace="project-lumina",
+            query="persistent continuity memory",
+        )
+        self.assertTrue(recalls)
+        self.assertEqual(recalls[0].neural_score, 0.0)
 
     def test_ctm_trace_is_deterministic_and_bounded(self) -> None:
         config = CTMConfig(
