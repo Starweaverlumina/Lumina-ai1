@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .backup import create_backup, export_workspace_json, inspect_backup, restore_backup
-from .config import load_env_file
+from .config import Settings, load_env_file
 from .diagnostics import run_doctor
 from .runtime import LuminaRuntime
 
@@ -382,6 +382,19 @@ def build_parser() -> argparse.ArgumentParser:
 def _run_stateless_command(args: argparse.Namespace) -> int | None:
     """Run commands that must not create or mutate a Lumina state directory."""
 
+    if args.command == "eval":
+        from .evals import run_evaluations, write_report
+
+        base = Path(args.base_dir).resolve()
+        load_env_file(base / ".env")
+        report = run_evaluations(
+            Settings.from_env(base).canon_path,
+            tier=args.tier,
+        )
+        if args.output:
+            write_report(report, args.output)
+        _print_json(asdict(report))
+        return 0 if report.success else 1
     if args.command == "fiber-certificate":
         from .fractal import KellerFiberMap
 
@@ -708,17 +721,6 @@ def main(argv: list[str] | None = None) -> int:
             _print_json(restore_backup(runtime.settings, args.archive))
         elif args.command == "export":
             _print_json(export_workspace_json(runtime, args.output))
-        elif args.command == "eval":
-            from .evals import run_evaluations, write_report
-
-            report = run_evaluations(
-                runtime.settings.canon_path,
-                tier=args.tier,
-            )
-            if args.output:
-                write_report(report, args.output)
-            _print_json(asdict(report))
-            return 0 if report.success else 1
         elif args.command == "serve":
             from .server import serve
 

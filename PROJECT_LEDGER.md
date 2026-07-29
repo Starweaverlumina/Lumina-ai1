@@ -86,7 +86,7 @@ Allowed states: `proposed`, `present`, `implemented`, `tested`, `verified`,
 
 | Test suite | Result | Evidence | Date |
 |---|---|---|---|
-| Python unit/integration/security discovery | 106 / 106 passed | `PYTHONPATH=src python3 -m unittest discover -s tests -q` | 2026-07-28 |
+| Python unit/integration/security discovery | 107 / 107 passed | `PYTHONPATH=src python3 -m unittest discover -s tests -q` | 2026-07-28 |
 | Isolated Lumina security evaluation | 16 / 16 passed | `lumina eval --tier security` | 2026-07-28 |
 | Python bytecode compile | passed | `python3 -m compileall -q src tests` | 2026-07-28 |
 | Web console JavaScript parse | passed | `node --check src/lumina_runtime/ui/app.js` | 2026-07-28 |
@@ -116,7 +116,7 @@ environment. No comparative ChatGPT, Claude, or Claude Code run has occurred.
   audit, AEGIS adapter, CLI, continuity web console, backup/recovery,
   evaluations, hardened VM build/boot contract, and release packaging are
   present.
-- Automated result: 106/106 tests plus 16/16 isolated security evaluations.
+- Automated result: 107/107 tests plus 16/16 isolated security evaluations.
 - Live-model blocker: install and start Ollama with a compatible local model,
   or explicitly configure an optional provider.
 - Live-VM blocker: build and boot the qcow2 on a KVM-capable deployment host

@@ -147,11 +147,12 @@ The release report states which tier actually ran.
 
 ## v0.3.0 verified result
 
-The source release passed 106/106 Python unit, integration, and security tests
+The source release passed 107/107 Python unit, integration, and security tests
 and 16/16 isolated security evaluation cases on 2026-07-28. The tier included
 memory governance, durable goal planning, Guardian governed rollback, approval
 single-use, audit tamper detection, workspace escape denial, backup recovery,
-kernel liveness, neural checkpoint integrity, and deterministic cognition.
+kernel liveness, neural checkpoint integrity, deterministic cognition, and a
+stateless CLI evaluation path that does not initialize the persistent runtime.
 
 This is not a comparative frontier-assistant result. No live model bridge,
 booted QEMU guest, or same-task ChatGPT/Claude/Claude Code benchmark ran in
