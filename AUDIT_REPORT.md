@@ -156,3 +156,62 @@ samples, near-collinearity, near-separation — all routine) can trigger this si
    peer address, to close the DNS-rebind TOCTOU (#3).
 4. Add `workspace_id` scoping to `list_turns` (via a join through `sessions`) (#4).
 5. Address #5–#13 as routine hardening; none are release-blocking on their own.
+
+(Findings #1 and #2 above were fixed and merged into this branch after this report was
+written; see the commit history. Findings #3–#13 remain open. Section 8 below covers a
+follow-up audit of a separate commit that landed on `main` afterward.)
+
+## 8. Follow-up audit — "feat: add Lumina kernel neural core and sovereign VM" (85b9a51)
+
+This commit landed directly on `main` after the audit above and was not reviewed until
+now. It adds a userspace `LuminaKernel` state machine (`kernel.py`), a real trainable
+neural network bolted onto Guardian (`neural.py`), and a "sovereign VM" deployment kit
+(`vm/`: QEMU/KVM image builder, systemd units, SSH hardening config). Reviewed the same
+way as the original audit: read the real code, reproduce claims where practical, no
+lint-level nitpicks.
+
+### Findings, ranked by severity
+
+| # | Severity | File:line | Summary |
+|---|---|---|---|
+| 14 | **Critical** | `runtime.py:363` (`apply_proposal`), `:333` (`approve_proposal`), `:306` (`guardian_learn`) | None of these call `kernel.require_operational()` — only `create_session`/`respond` do. A kernel in `PANIC` (e.g. because the audit-chain health check fails) still executes already-approved tool actions and approvals. |
+| 15 | **Critical** | `neural.py:41,203-247`; `guardian.py:166` | A crafted/corrupted Guardian checkpoint with `hidden_dimensions=0` and empty weight arrays passes shape validation (`from_state`) but leaves the loaded object internally inconsistent; the next `.encode()` call raises an uncaught `IndexError`, crashing **every** subsequent chat turn (Guardian `recall()` runs on every `respond()` call). Reproduced end-to-end. |
+| 16 | **High** | `kernel.py:212-217` (`require_operational`) | Checks only the kernel's *cached* `self._state`, never re-probes. A required-component failure that occurs after boot (e.g. audit-chain tampering discovered mid-session) does not block new requests until something else happens to call `status(probe=True)`. Reproduced: tampered an audit row after boot, `rt.audit.verify()` correctly returned `False`, but `rt.respond(...)` still succeeded and kernel state stayed `READY`. |
+| 17 | **High** | `guardian.py:274-308,156-211`; `server.py:186-199` | No cap on stored Guardian examples. `learn_interaction` recomputes a centroid over *all* stored examples every call, and `recall()` (run on every chat turn) does a full neural forward pass per stored example. Measured: per-call cost grows superlinearly with table size (400 calls, 33s total, rising average latency). Reachable via `/api/guardian/learn` with no rate limit and up to 200,000 characters per field — a real resource-exhaustion path that degrades every future conversation turn. |
+| 18 | **Medium** | `kernel.py:149-207,244-261`; `server.py:93-94` | `GET /api/status` probes live model-bridge endpoints (real HTTP calls, up to 2s timeout each) while holding the kernel's global lock. The server is a `ThreadingHTTPServer`, so a slow/hanging bridge can stall `require_operational()` for concurrent `respond()` calls on other threads. |
+| 19 | **Medium** | `guardian.py:332-347,95-100` | Checkpoint load failure (corrupt or tampered) and "no checkpoint yet" are indistinguishable; on failure, a brand-new neural core is silently constructed and persisted over the old one, with no audit event — verification failure quietly discards state instead of blocking activation. |
+| 20 | **Low** | `cli.py:266-267` | `lumina kernel-status` always exits 0 regardless of reported state (unlike `doctor`, which correctly returns 1 on failure). `vm/systemd/lumina.service` uses it as `ExecStartPre`; it currently still gates correctly, but only incidentally (an unhandled boot exception happens to produce exit code 1), not because the command itself signals failure. |
+| 21 | **Low** | `release.py:95-99` | Source-release packaging excludes secrets only by hardcoded directory (`vm/secrets/*`) or extension (`*.img`/`*.qcow2`); a key saved directly under `vm/` with an unrecognized name/extension would still be packaged. |
+
+### VM deployment kit: PASS
+
+Verified against its own claims — no host filesystem mount (`vm/run-vm.sh`, no
+`-virtfs`), SSH hardening closes both password *and* keyboard-interactive auth
+(`vm/config/90-lumina-sshd.conf`), non-root execution with an empty capability set and
+`ReadWritePaths` limited to exactly the two documented paths (`vm/systemd/lumina.service`),
+no baked-in secrets (`vm/config/lumina.env` is config-only, only the SSH *public* key is
+injected). Shell scripts (`build-image.sh`, `run-vm.sh`, `verify-vm.sh`) use
+`set -euo pipefail`, proper quoting, `mktemp -d` with trap-based cleanup, no `eval`, no
+curl-pipe-to-shell. This part of the commit does what it says.
+
+### Kernel health-gate claim: does not fully hold
+
+KERNEL_NEURAL_VM.md states "a required component health failure prevents conversational
+work." Traced and reproduced: true only for a failure present at process boot. A
+failure arising after boot doesn't block new requests until something incidentally
+re-probes (#16), and tool *execution* (`apply_proposal`) is never gated at all (#14) —
+the more consequential surface is the one with no gate.
+
+### Recommended priority order for this section
+
+1. Gate `apply_proposal`/`approve_proposal`/`guardian_learn` behind
+   `kernel.require_operational()` (#14).
+2. Make `NeuralCore.from_state` reject inconsistent `hidden_dimensions`/array-length
+   combinations instead of accepting them, and catch `IndexError` alongside
+   `TypeError`/`ValueError` around checkpoint loading so a bad checkpoint degrades
+   Guardian instead of crashing every turn (#15).
+3. Make `require_operational()` probe (or accept a cheap freshness check) instead of
+   trusting a boot-time cache indefinitely (#16).
+4. Cap stored Guardian examples (or move centroid maintenance off the hot path) and
+   rate-limit `/api/guardian/learn` (#17).
+5. #18–#21 are routine hardening, not release-blocking on their own.
