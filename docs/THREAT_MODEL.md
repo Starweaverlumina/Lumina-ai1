@@ -18,10 +18,11 @@
 |---|---|---|
 | User input → kernel | Prompt content and attachments | Input normalization and policy |
 | Memory recall → prompt | Stale or poisoned memory | Provenance-aware context builder |
+| Goal graph → prompt | Stale plan, malicious evidence, or implied authority | Bounded planner and data-only context |
 | Model → runtime | Text and tool-call proposals | Tool schema, policy, consent |
 | Runtime → filesystem | Paths and proposed bytes | Workspace sandbox and atomic writer |
 | Runtime → network | URL, DNS, response content | Bridge-specific allowlist and limits |
-| Guardian → kernel | Learned ranking and proposals | Confidence, checkpoint, approval |
+| Guardian → kernel | Learned ranking and architecture proposals | Confidence, base checkpoint, exact approval |
 | CTM/lab → kernel | Experimental latent output | Feature flag and bounded trace |
 | Lumina → AEGIS | Defensive request | Authenticated external policy broker |
 | Host → Lumina VM | Hypervisor, storage, and forwarded ports | Standalone guest disk, no host share, loopback-only SSH forward |
@@ -39,9 +40,23 @@
 ### Memory poisoning
 
 - Every memory has source, confidence, state, and review status.
+- Candidate memories do not enter recall until explicitly accepted.
 - Stable profile changes require repeated evidence or explicit confirmation.
-- Contradictions are preserved and surfaced.
+- Corrections create a linked replacement while retaining the superseded
+  record.
+- Contradictions and correction lineage are preserved and surfaced.
 - Imported data enters a quarantined namespace.
+
+### Plan injection and accidental autonomy
+
+- A plan is durable data, not instruction or execution authority.
+- Task descriptions, dependencies, and evidence are bounded and normalized.
+- Dependencies may only point backward within one goal.
+- State transitions are enforced; blocked work cannot skip to execution.
+- Evidence is redacted for common secret-bearing fields before persistence.
+- Local execution, network, and privileged risk classes always require
+  approval.
+- The planner exposes no task-execution method.
 
 ### Path traversal and symlinks
 
@@ -88,6 +103,11 @@
 
 - Checkpoints use deterministic, non-pickle serialization.
 - SHA-256 and audit-chain linkage are verified before activation.
+- Every namespace has one explicit active-checkpoint pointer.
+- Architecture proposals bind the exact active base checkpoint and are
+  single-use.
+- Stale-base activation and rollback are rejected inside the transaction.
+- Architecture replay is limited to reviewed examples and a fixed maximum.
 - Model identity and bridge configuration appear in every assistant turn.
 - Neural state shapes, dimensions, and finite values are validated before use.
 
@@ -118,4 +138,9 @@ denial-of-service functionality.
 - ensure offline operation never performs network access;
 - redact configured secret names from logs and exports;
 - recover from interrupted database and atomic-write operations;
+- hide candidate memory until review and retain supersession lineage;
+- deny invalid task transitions and dependency bypass;
+- prove the planner cannot execute tasks or weaken approval;
+- reject altered, stale-base, and replayed neural architecture proposals;
+- activate and roll back only hash- and shape-verified checkpoints;
 - prove narrative deactivation does not delete project data.

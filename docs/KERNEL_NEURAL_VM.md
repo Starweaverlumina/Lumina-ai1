@@ -2,7 +2,7 @@
 
 ## Implemented boundary
 
-Lumina v0.2.0 uses two different meanings of kernel and keeps them explicit:
+Lumina v0.3.0 uses two different meanings of kernel and keeps them explicit:
 
 1. Linux is the operating-system kernel. It owns hardware, processes, memory
    protection, networking, and virtualization.
@@ -35,17 +35,20 @@ Registered components currently include:
 - CTM and Inverted Fractal Ball cognition;
 - model bridge router;
 - typed tool and approval boundary;
+- durable goal planner;
 - optional external AEGIS adapter.
 
 A required component health failure prevents conversational work. An optional
 failure produces a degraded state. Every process boot receives a unique boot
-ID and records a kernel audit event. Shutdown stops the userspace lifecycle
-without deleting state.
+ID and records a kernel audit event. Explicit heartbeat probes re-check every
+component, increment a liveness counter, and retain a bounded event history.
+Shutdown stops the userspace lifecycle without deleting state.
 
 Inspect it with:
 
 ```bash
 lumina kernel-status
+lumina kernel-heartbeat
 ```
 
 ## Persistent neural core
@@ -78,6 +81,19 @@ lumina guardian-learn \
   "How should continuity be preserved?" \
   "Use a verified local checkpoint." \
   --quality 0.95
+```
+
+Every Guardian namespace has one explicit active-checkpoint pointer. Neural
+architecture changes and rollbacks use exact, single-use proposals bound to
+the current base checkpoint. A change replays only reviewed examples, validates
+the complete tensor shape and finite values, commits a new immutable
+checkpoint, then atomically moves the pointer. Concurrent or stale-base
+applications are rejected.
+
+Inspect the lineage with:
+
+```bash
+lumina guardian-checkpoints
 ```
 
 ## Sovereign VM
@@ -113,8 +129,10 @@ host loopback; console access uses an SSH local-port tunnel.
 Implemented and tested:
 
 - kernel lifecycle and failure gates;
+- repeated heartbeat probes and bounded kernel event history;
 - deterministic neural initialization and training;
-- checkpoint round-trip and malformed-state rejection;
+- active-checkpoint lineage, stale-base rejection, and governed rollback;
+- checkpoint round-trip, hash, namespace, shape, and non-finite rejection;
 - neural Guardian integration;
 - VM manifest and security-policy validation;
 - systemd and SSH hardening assertions;

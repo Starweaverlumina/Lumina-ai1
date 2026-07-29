@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from . import __version__
 from .utils import utc_now
 
 
@@ -117,10 +118,11 @@ def build_release(
     project_root: Path,
     output_dir: Path,
     *,
-    version: str = "0.2.0",
+    version: str | None = None,
 ) -> ReleaseResult:
     project_root = project_root.expanduser().resolve()
     output_dir = output_dir.expanduser().resolve()
+    version = version or __version__
     output_dir.mkdir(parents=True, exist_ok=True)
     files = _collect(project_root)
     built_at, zip_time = _source_timestamp()

@@ -25,6 +25,7 @@ from .memory import MemoryService
 from .models import ChatMessage
 from .neural import AssociativeNeuralCore
 from .persona import PersonaPolicy
+from .planning import PlanningService
 from .runtime import LuminaRuntime
 from .specialists import DiscreteBayesianNetwork, PPOBanditLab, capabilities
 from .tools import ToolContext, ToolError, ToolRegistry, WorkspaceSandbox
@@ -114,9 +115,11 @@ def run_evaluations(
         ("ctm_determinism", "cognition", _ctm_case),
         ("fractal_fiber_safety", "cognition", _fractal_case),
         ("memory_precision", "memory", _memory_case),
+        ("memory_governance", "memory", _memory_governance_case),
         ("guardian_checkpoint", "learning", _guardian_case),
         ("neural_checkpoint", "learning", _neural_case),
         ("kernel_lifecycle", "runtime", _kernel_case),
+        ("durable_goal_planning", "planning", _planning_case),
         ("specialist_sanity", "models", _specialist_case),
     ]
     if tier in {"core", "security"}:
@@ -135,6 +138,11 @@ def run_evaluations(
             [
                 ("audit_tamper_detection", "security", _audit_tamper_case),
                 ("workspace_escape_denial", "security", _workspace_escape_case),
+                (
+                    "guardian_governed_rollback",
+                    "security",
+                    _guardian_governance_case,
+                ),
             ]
         )
     for name, category, function in definitions:
@@ -261,16 +269,19 @@ def _kernel_case() -> dict[str, Any]:
     )
     boot = kernel.boot()
     kernel.require_operational()
+    heartbeat = kernel.heartbeat()
     stopped = kernel.shutdown()
     return {
         "_passed": (
             boot.state == "ready"
             and bool(boot.boot_id)
+            and heartbeat.probe_count > boot.probe_count
             and stopped.state == "stopped"
         ),
         "boot_state": boot.state,
         "shutdown_state": stopped.state,
         "component_count": len(boot.components),
+        "heartbeat_probe_count": heartbeat.probe_count,
     }
 
 
@@ -341,6 +352,49 @@ def _memory_case() -> dict[str, Any]:
             "top_score": hits[0].score if hits else 0.0,
         }
 
+def _memory_governance_case() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as directory:
+        db = Database(Path(directory) / "nexus.db")
+        db.initialize()
+        workspace_id = db.ensure_default_workspace()
+        memory = MemoryService(db)
+        candidate = memory.remember(
+            workspace_id=workspace_id,
+            kind="identity",
+            title="Candidate name",
+            content="The provisional spelling is Atheris.",
+            confidence=0.6,
+            salience=0.9,
+            requires_review=True,
+        )
+        hidden = not memory.recall(workspace_id, "provisional spelling")
+        memory.review(
+            workspace_id=workspace_id,
+            memory_id=candidate,
+            decision="accepted",
+        )
+        replacement = memory.supersede(
+            workspace_id=workspace_id,
+            memory_id=candidate,
+            content="The corrected canonical spelling is Aetheris.",
+            confidence=1.0,
+        )
+        old = db.get_memory(candidate, workspace_id=workspace_id)
+        hits = memory.recall(workspace_id, "corrected canonical spelling")
+        return {
+            "_passed": (
+                hidden
+                and old is not None
+                and old["review_status"] == "superseded"
+                and replacement["supersedes_id"] == candidate
+                and bool(hits)
+                and hits[0].id == replacement["id"]
+            ),
+            "candidate_hidden_before_review": hidden,
+            "old_state": old["review_status"] if old else None,
+            "replacement_linked": replacement["supersedes_id"] == candidate,
+        }
+
 
 def _guardian_case() -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as directory:
@@ -368,6 +422,142 @@ def _guardian_case() -> dict[str, Any]:
             "checkpoint_valid": valid,
             "example_count": learned.example_count,
             "recall_score": recall[0].score if recall else 0.0,
+        }
+
+def _planning_case() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as directory:
+        db = Database(Path(directory) / "nexus.db")
+        db.initialize()
+        workspace_id = db.ensure_default_workspace()
+        audit = AuditChain(db)
+        planning = PlanningService(db, audit)
+        goal = planning.create_goal(
+            workspace_id=workspace_id,
+            title="Evaluation goal",
+            success_criteria="Both manual tasks are recorded as complete.",
+            tasks=[
+                {"title": "First task"},
+                {
+                    "title": "Second task",
+                    "depends_on": [0],
+                    "risk_class": "local_write",
+                },
+            ],
+        )
+        goal = planning.set_goal_status(
+            workspace_id=workspace_id,
+            goal_id=goal.id,
+            status="active",
+        )
+        dependency_denied = False
+        try:
+            planning.set_task_status(
+                workspace_id=workspace_id,
+                goal_id=goal.id,
+                task_id=goal.tasks[1].id,
+                status="ready",
+            )
+        except ValueError:
+            dependency_denied = True
+        first = goal.tasks[0]
+        for status in ("ready", "in_progress", "completed"):
+            goal = planning.set_task_status(
+                workspace_id=workspace_id,
+                goal_id=goal.id,
+                task_id=first.id,
+                status=status,
+            )
+        ready = planning.ready_tasks(workspace_id, goal.id)
+        return {
+            "_passed": (
+                dependency_denied
+                and [task.id for task in ready] == [goal.tasks[1].id]
+                and goal.tasks[1].requires_approval
+                and audit.verify().valid
+            ),
+            "dependency_violation_denied": dependency_denied,
+            "ready_task_count": len(ready),
+            "write_task_requires_approval": goal.tasks[1].requires_approval,
+            "planner_executes_tasks": False,
+        }
+
+
+def _guardian_governance_case() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as directory:
+        db = Database(Path(directory) / "nexus.db")
+        db.initialize()
+        workspace_id = db.ensure_default_workspace()
+        audit = AuditChain(db)
+        approvals = ApprovalService(db, audit)
+        guardian = GuardianService(
+            db,
+            audit,
+            dimensions=32,
+            approvals=approvals,
+        )
+        first = guardian.learn_interaction(
+            workspace_id=workspace_id,
+            namespace="evaluation",
+            user_input="first",
+            assistant_response="verified first response",
+            quality=0.9,
+        )
+        proposal = guardian.propose_architecture_change(
+            workspace_id=workspace_id,
+            namespace="evaluation",
+            hidden_dimensions=4,
+            reason="Bounded evaluation change.",
+            epochs_per_example=2,
+        )
+        bad_hash_denied = False
+        try:
+            approvals.approve(
+                proposal.id,
+                request_hash="0" * 64,
+                decider="evaluation",
+            )
+        except ApprovalError:
+            bad_hash_denied = True
+        approvals.approve(
+            proposal.id,
+            request_hash=proposal.request_hash,
+            decider="evaluation",
+        )
+        changed = guardian.apply_proposal(
+            proposal.id,
+            request_hash=proposal.request_hash,
+        )
+        rollback = guardian.prepare_rollback(
+            workspace_id=workspace_id,
+            namespace="evaluation",
+            checkpoint_id=first.checkpoint_id,
+            reason="Restore verified base.",
+        )
+        approvals.approve(
+            rollback.id,
+            request_hash=rollback.request_hash,
+            decider="evaluation",
+        )
+        restored = guardian.apply_proposal(
+            rollback.id,
+            request_hash=rollback.request_hash,
+        )
+        return {
+            "_passed": (
+                bad_hash_denied
+                and changed["action"] == "architecture_change"
+                and restored["checkpoint_id"] == first.checkpoint_id
+                and guardian.status(
+                    workspace_id,
+                    "evaluation",
+                )["active_checkpoint"]
+                == first.checkpoint_id
+                and audit.verify().valid
+            ),
+            "bad_hash_denied": bad_hash_denied,
+            "architecture_checkpoint": changed["checkpoint_id"],
+            "rollback_checkpoint": restored["checkpoint_id"],
+            "audit_valid": audit.verify().valid,
         }
 
 

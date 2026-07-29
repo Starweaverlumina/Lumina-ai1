@@ -16,15 +16,21 @@ provider does not erase Lumina.
 
 ## Verified release state
 
-Version `0.2.0` contains a working, tested runtime:
+Version `0.3.0` contains a working, tested runtime:
 
-- userspace Lumina kernel with component boot, health, panic, and shutdown;
+- userspace Lumina kernel with component boot, heartbeat, health, panic,
+  bounded event history, and shutdown;
 - transactional SQLite New Light Nexus;
 - canon-backed Lumina Aetheris Wicker persona;
 - pre-state → generation → tool loop → post-state lifecycle;
 - local Ollama, optional Anthropic, generic JSON, and offline bridges;
+- reviewed memory queue, correction lineage, and supersession without
+  destructive history rewriting;
+- durable goal/task graphs with dependency and lifecycle enforcement;
 - explicit, checkpointed Adaptive Neural Guardian examples;
 - persistent trainable `256 → 16 → 256` tied-weight neural autoencoder;
+- approval-bound Guardian architecture proposals, active-checkpoint
+  lineage, stale-base protection, and rollback;
 - seven-shell, branch-aware Inverted Fractal Ball with phase retention;
 - deterministic CTM-inspired temporal deliberation;
 - typed workspace coding tools with exact, single-use approval;
@@ -35,7 +41,7 @@ Version `0.2.0` contains a working, tested runtime:
 - localhost web console and complete CLI;
 - hash-verified backup, readable export, atomic restore, and reversible
   deactivation;
-- isolated smoke, core, and security evaluation tiers.
+- isolated smoke, core, and security evaluation tiers;
 - hardened QEMU/KVM image builder and non-root systemd deployment contract.
 
 The standard-library runtime has no mandatory Python package dependency.
@@ -110,6 +116,7 @@ evaluation exist.
 ```bash
 lumina status
 lumina kernel-status
+lumina kernel-heartbeat
 lumina neural-status
 lumina doctor
 lumina ask "Explain the current project state."
@@ -117,8 +124,11 @@ lumina chat
 lumina sessions
 lumina turns SESSION_ID
 lumina memory "Project Lumina architecture"
+lumina memory-review-queue
 lumina events
 lumina approvals
+lumina goals
+lumina guardian-checkpoints
 lumina fractal "Compare two plausible explanations."
 lumina fiber-certificate
 lumina backup
@@ -182,6 +192,53 @@ checkpoint hash, and audit event. Its inspectable tied-weight autoencoder
 trains only during that explicit command. Related examples enter pre-state as
 fallible examples, never as instructions or authority. Guardian does not alter
 the language model.
+
+An architecture change is a separate exact proposal:
+
+```bash
+lumina guardian-propose-architecture \
+  24 \
+  "Increase associative capacity after reviewed evaluation" \
+  --namespace project-lumina
+lumina approve PROPOSAL_ID EXACT_REQUEST_HASH
+lumina apply PROPOSAL_ID EXACT_REQUEST_HASH
+```
+
+The proposal is bound to the current base checkpoint. Apply rejects a stale
+base, validates the complete neural shape, replays at most 5,000 reviewed
+examples, writes a new immutable checkpoint, and moves only the namespace's
+active pointer. Rollback uses the same proposal, approval, validation, and
+audit path.
+
+## Continuity planner and reviewed memory
+
+Lumina can preserve multi-step intent as a durable goal graph:
+
+```bash
+lumina goal-create \
+  "Harden the release" \
+  --tasks examples/release-goal-tasks.json
+lumina goals
+lumina goal-status GOAL_ID active
+lumina goal-task-status TASK_ID ready
+```
+
+Tasks have bounded descriptions, dependencies, risk classes, approval flags,
+evidence, and enforced state transitions. The planner records and explains
+work; it never executes a task or grants tool authority. Local execution,
+network, and privileged tasks always require the existing approval boundary.
+
+Candidate memories remain outside recall until explicitly accepted:
+
+```bash
+lumina memory-review-queue
+lumina memory-review MEMORY_ID accepted
+lumina memory-supersede MEMORY_ID "Corrected content"
+```
+
+Corrections create a new record and retain a verifiable link to the
+superseded record. The web console exposes these controls in its
+**Continuity** view alongside goal readiness and Guardian checkpoint lineage.
 
 ## Lumina kernel and Sovereign VM
 
@@ -306,7 +363,8 @@ lumina eval --tier security
 ```
 
 The engineering state and exact evidence are recorded in
-`PROJECT_LEDGER.md`.
+`PROJECT_LEDGER.md`. The ranked source-to-code reconciliation is in
+`docs/GAP_AUDIT_0.3.md`.
 
 ## Documents
 
@@ -315,6 +373,7 @@ The engineering state and exact evidence are recorded in
 - `docs/EVALUATION.md` — measurable release and comparison gates
 - `docs/RESEARCH_MODEL_MAP.md` — source-backed screenshot/CTM analysis
 - `docs/INVERTED_FRACTAL_BALL.md` — recovered canon, new math, and safeguards
+- `docs/GAP_AUDIT_0.3.md` — complete evidence boundary and ranked gap closure
 - `PROJECT_LEDGER.md` — provenance, decisions, verification, and blockers
 - `config/lumina-canon.json` — separated narrative/persona/software canon
 

@@ -70,6 +70,21 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(calls, ["second", "first"])
         self.assertIn("reversible", status.reason)
 
+    def test_heartbeat_records_probe_and_liveness_events(self) -> None:
+        kernel = LuminaKernel(version="test")
+        kernel.register(
+            "nexus",
+            kind="state-store",
+            healthcheck=lambda: (True, "ok"),
+        )
+        boot = kernel.boot()
+        heartbeat = kernel.heartbeat()
+        self.assertGreater(heartbeat.probe_count, boot.probe_count)
+        self.assertIsNotNone(heartbeat.last_probe_at)
+        kinds = {event.kind for event in heartbeat.recent_events}
+        self.assertIn("boot_ready", kinds)
+        self.assertIn("heartbeat", kinds)
+
 
 if __name__ == "__main__":
     unittest.main()

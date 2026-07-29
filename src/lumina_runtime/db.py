@@ -10,9 +10,9 @@ from typing import Any, Iterator, Sequence
 
 from .utils import canonical_json, clamp, new_id, redact_secrets, utc_now
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
-_SCHEMA = """
+_SCHEMA_V1 = """
 CREATE TABLE IF NOT EXISTS schema_meta (
     version INTEGER NOT NULL,
     applied_at TEXT NOT NULL
@@ -216,6 +216,89 @@ CREATE TABLE IF NOT EXISTS guardian_checkpoints (
 );
 """
 
+_MIGRATION_V2 = """
+CREATE TABLE IF NOT EXISTS guardian_namespaces (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    namespace TEXT NOT NULL,
+    active_checkpoint_id TEXT REFERENCES guardian_checkpoints(id)
+        ON DELETE SET NULL,
+    architecture_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY(workspace_id, namespace)
+);
+
+CREATE TABLE IF NOT EXISTS goals (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    source_session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    success_criteria TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'proposed'
+        CHECK (status IN (
+            'proposed', 'active', 'paused', 'completed', 'cancelled'
+        )),
+    priority INTEGER NOT NULL DEFAULT 50
+        CHECK (priority >= 0 AND priority <= 100),
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    completed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_goals_workspace_status
+    ON goals(workspace_id, status, priority);
+
+CREATE TABLE IF NOT EXISTS goal_tasks (
+    id TEXT PRIMARY KEY,
+    goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN (
+            'pending', 'ready', 'blocked', 'in_progress',
+            'completed', 'cancelled', 'failed'
+        )),
+    risk_class TEXT NOT NULL DEFAULT 'read_only'
+        CHECK (risk_class IN (
+            'read_only', 'local_write', 'local_execution',
+            'network', 'privileged'
+        )),
+    requires_approval INTEGER NOT NULL DEFAULT 0
+        CHECK (requires_approval IN (0, 1)),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    depends_on_json TEXT NOT NULL DEFAULT '[]',
+    evidence_json TEXT NOT NULL DEFAULT '[]',
+    result_summary TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    completed_at TEXT,
+    UNIQUE(goal_id, position)
+);
+
+CREATE INDEX IF NOT EXISTS idx_goal_tasks_goal_status
+    ON goal_tasks(goal_id, status, position);
+"""
+
+
+def _execute_schema_statements(
+    connection: sqlite3.Connection,
+    script: str,
+) -> None:
+    """Execute a schema script inside the caller's existing transaction."""
+
+    pending = ""
+    for line in script.splitlines():
+        pending += line + "\n"
+        if sqlite3.complete_statement(pending):
+            statement = pending.strip()
+            pending = ""
+            if statement:
+                connection.execute(statement)
+    if pending.strip():
+        raise RuntimeError("database schema contains an incomplete statement")
+
 
 class Database:
     """Small repository layer that keeps raw SQL out of orchestration code."""
@@ -226,20 +309,42 @@ class Database:
     def initialize(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as connection:
-            connection.executescript(_SCHEMA)
+            # Serialize initialization and keep schema tables plus the version
+            # marker in one transaction. sqlite3.executescript() would commit
+            # implicitly, so schema statements are executed individually.
+            connection.execute("BEGIN IMMEDIATE")
+            has_meta = connection.execute(
+                """
+                SELECT 1 FROM sqlite_master
+                WHERE type = 'table' AND name = 'schema_meta'
+                """
+            ).fetchone()
+            if has_meta is None:
+                _execute_schema_statements(connection, _SCHEMA_V1)
+                connection.execute(
+                    "INSERT INTO schema_meta(version, applied_at) VALUES (?, ?)",
+                    (1, utc_now()),
+                )
             row = connection.execute(
                 "SELECT version FROM schema_meta ORDER BY rowid DESC LIMIT 1"
             ).fetchone()
             if row is None:
+                raise RuntimeError("database schema metadata is empty")
+            version = int(row["version"])
+            if version < 1 or version > SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"unsupported database schema {version}; "
+                    f"runtime expects {SCHEMA_VERSION}"
+                )
+            _execute_schema_statements(connection, _SCHEMA_V1)
+            if version == 1:
+                _execute_schema_statements(connection, _MIGRATION_V2)
                 connection.execute(
                     "INSERT INTO schema_meta(version, applied_at) VALUES (?, ?)",
                     (SCHEMA_VERSION, utc_now()),
                 )
-            elif int(row["version"]) != SCHEMA_VERSION:
-                raise RuntimeError(
-                    f"unsupported database schema {row['version']}; "
-                    f"runtime expects {SCHEMA_VERSION}"
-                )
+            else:
+                _execute_schema_statements(connection, _MIGRATION_V2)
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -551,6 +656,142 @@ class Database:
             ).fetchall()
         return [self._decode_memory(dict(row)) for row in rows]
 
+    def get_memory(
+        self,
+        memory_id: str,
+        *,
+        workspace_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        clauses = ["id = ?"]
+        values: list[Any] = [memory_id]
+        if workspace_id is not None:
+            clauses.append("workspace_id = ?")
+            values.append(workspace_id)
+        with self.connect() as connection:
+            row = connection.execute(
+                f"SELECT * FROM memories WHERE {' AND '.join(clauses)}",
+                values,
+            ).fetchone()
+        return self._decode_memory(dict(row)) if row else None
+
+    def set_memory_review_status(
+        self,
+        memory_id: str,
+        *,
+        workspace_id: str,
+        status: str,
+    ) -> dict[str, Any]:
+        if status not in {"accepted", "rejected"}:
+            raise ValueError("memory review status must be accepted or rejected")
+        with self.transaction() as connection:
+            row = connection.execute(
+                """
+                SELECT review_status FROM memories
+                WHERE id = ? AND workspace_id = ?
+                """,
+                (memory_id, workspace_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"unknown memory: {memory_id}")
+            if row["review_status"] != "candidate":
+                raise ValueError("only candidate memories can be reviewed")
+            cursor = connection.execute(
+                """
+                UPDATE memories SET review_status = ?, updated_at = ?
+                WHERE id = ? AND workspace_id = ?
+                    AND review_status = 'candidate'
+                """,
+                (status, utc_now(), memory_id, workspace_id),
+            )
+            if cursor.rowcount != 1:
+                raise RuntimeError("memory changed before review commit")
+        memory = self.get_memory(memory_id, workspace_id=workspace_id)
+        assert memory is not None
+        return memory
+
+    def supersede_memory(
+        self,
+        memory_id: str,
+        *,
+        workspace_id: str,
+        kind: str,
+        title: str,
+        content: str,
+        embedding: Sequence[float],
+        confidence: float,
+        salience: float,
+        tags: Sequence[str] = (),
+        review_status: str = "accepted",
+    ) -> dict[str, Any]:
+        if review_status not in {"candidate", "accepted"}:
+            raise ValueError("replacement memory must be candidate or accepted")
+        if not title.strip() or not content.strip():
+            raise ValueError("replacement memory title and content are required")
+        replacement_id = new_id("mem")
+        timestamp = utc_now()
+        clean_tags = sorted(
+            {
+                str(tag).strip().lower()
+                for tag in tags
+                if str(tag).strip()
+            }
+        )
+        with self.transaction() as connection:
+            source = connection.execute(
+                """
+                SELECT session_id, source_turn_id, review_status
+                FROM memories WHERE id = ? AND workspace_id = ?
+                """,
+                (memory_id, workspace_id),
+            ).fetchone()
+            if source is None:
+                raise KeyError(f"unknown memory: {memory_id}")
+            if source["review_status"] == "superseded":
+                raise ValueError("memory has already been superseded")
+            connection.execute(
+                """
+                INSERT INTO memories(
+                    id, workspace_id, session_id, source_turn_id, kind,
+                    title, content, confidence, salience, tags_json,
+                    embedding_json, review_status, supersedes_id,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    replacement_id,
+                    workspace_id,
+                    source["session_id"],
+                    source["source_turn_id"],
+                    kind.strip(),
+                    title.strip(),
+                    content.strip(),
+                    clamp(confidence),
+                    clamp(salience),
+                    canonical_json(clean_tags),
+                    canonical_json(
+                        [round(float(value), 10) for value in embedding]
+                    ),
+                    review_status,
+                    memory_id,
+                    timestamp,
+                    timestamp,
+                ),
+            )
+            connection.execute(
+                """
+                UPDATE memories
+                SET review_status = 'superseded', updated_at = ?
+                WHERE id = ? AND workspace_id = ?
+                """,
+                (timestamp, memory_id, workspace_id),
+            )
+        replacement = self.get_memory(
+            replacement_id,
+            workspace_id=workspace_id,
+        )
+        assert replacement is not None
+        return replacement
+
     def add_profile_fact(
         self,
         workspace_id: str,
@@ -679,6 +920,11 @@ class Database:
                     "WHERE workspace_id = ? AND state = 'active'"
                 ),
                 "events": "SELECT COUNT(*) AS count FROM runtime_events WHERE workspace_id = ?",
+                "goals": "SELECT COUNT(*) AS count FROM goals WHERE workspace_id = ?",
+                "goal_tasks": (
+                    "SELECT COUNT(*) AS count FROM goal_tasks "
+                    "WHERE workspace_id = ?"
+                ),
             }
             return {
                 name: int(connection.execute(sql, (workspace_id,)).fetchone()["count"])

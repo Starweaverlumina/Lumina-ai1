@@ -159,6 +159,33 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.runtime.respond("This must not run after shutdown.")
 
+    def test_active_goal_context_is_visible_but_never_executed(self) -> None:
+        goal = self.runtime.create_goal(
+            title="Preserve source provenance",
+            success_criteria="Every artifact has a verified hash.",
+            tasks=[{"title": "Review the source inventory"}],
+        )
+        self.runtime.set_goal_status(goal["id"], "active")
+        reply = self.runtime.respond("What should we focus on next?")
+        self.assertIn(
+            "Durable goals (operator-visible planning context",
+            self.bridge.last_request.system_prompt,
+        )
+        self.assertIn(
+            "Review the source inventory",
+            self.bridge.last_request.system_prompt,
+        )
+        turn = self.runtime.database.list_turns(reply.session_id)[0]
+        self.assertEqual(
+            turn["pre_state"]["goals"][0]["id"],
+            goal["id"],
+        )
+        recorded = self.runtime.planning.get_goal(
+            self.runtime.workspace_id,
+            goal["id"],
+        )
+        self.assertEqual(recorded.tasks[0].status, "pending")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from enum import Enum
@@ -41,6 +42,15 @@ class ComponentHealth:
 
 
 @dataclass(frozen=True, slots=True)
+class KernelEvent:
+    sequence: int
+    kind: str
+    state: str
+    detail: str
+    created_at: str
+
+
+@dataclass(frozen=True, slots=True)
 class KernelStatus:
     name: str
     version: str
@@ -50,6 +60,9 @@ class KernelStatus:
     uptime_seconds: float
     components: tuple[ComponentHealth, ...]
     reason: str
+    probe_count: int
+    last_probe_at: str | None
+    recent_events: tuple[KernelEvent, ...]
 
 
 @dataclass(slots=True)
@@ -75,6 +88,10 @@ class LuminaKernel:
         self._reason = "not booted"
         self._components: dict[str, _Component] = {}
         self._lock = threading.RLock()
+        self._probe_count = 0
+        self._last_probe_at: str | None = None
+        self._event_sequence = 0
+        self._events: deque[KernelEvent] = deque(maxlen=256)
 
     @property
     def state(self) -> KernelState:
@@ -122,6 +139,7 @@ class LuminaKernel:
             self._booted_at = utc_now()
             self._boot_monotonic = time.monotonic()
             self._reason = "probing registered components"
+            self._record_event("boot_started", self._reason)
 
             health = self._probe_all()
             required_failures = [
@@ -135,15 +153,18 @@ class LuminaKernel:
                 self._reason = (
                     "required component failure: " + ", ".join(required_failures)
                 )
+                self._record_event("panic", self._reason)
                 raise RuntimeError(self._reason)
             if optional_failures:
                 self._state = KernelState.DEGRADED
                 self._reason = (
                     "optional component unavailable: " + ", ".join(optional_failures)
                 )
+                self._record_event("boot_degraded", self._reason)
             else:
                 self._state = KernelState.READY
                 self._reason = "all registered components healthy"
+                self._record_event("boot_ready", self._reason)
             return self.status(probe=False)
 
     def status(self, *, probe: bool = True) -> KernelStatus:
@@ -164,20 +185,29 @@ class LuminaKernel:
                     if not item.required and not item.healthy
                 ]
                 if required_failures:
+                    previous = self._state
                     self._state = KernelState.PANIC
                     self._reason = (
                         "required component failure: "
                         + ", ".join(required_failures)
                     )
+                    if previous != self._state:
+                        self._record_event("panic", self._reason)
                 elif optional_failures:
+                    previous = self._state
                     self._state = KernelState.DEGRADED
                     self._reason = (
                         "optional component unavailable: "
                         + ", ".join(optional_failures)
                     )
+                    if previous != self._state:
+                        self._record_event("degraded", self._reason)
                 else:
+                    previous = self._state
                     self._state = KernelState.READY
                     self._reason = "all registered components healthy"
+                    if previous != self._state:
+                        self._record_event("recovered", self._reason)
 
             uptime = 0.0
             if self._boot_monotonic is not None and self._state not in {
@@ -204,6 +234,9 @@ class LuminaKernel:
                     for component in self._components.values()
                 ),
                 reason=self._reason,
+                probe_count=self._probe_count,
+                last_probe_at=self._last_probe_at,
+                recent_events=tuple(self._events),
             )
 
     def status_dict(self, *, probe: bool = True) -> dict[str, Any]:
@@ -216,6 +249,17 @@ class LuminaKernel:
                     f"Lumina kernel is not operational: {self._state.value}"
                 )
 
+    def heartbeat(self) -> KernelStatus:
+        """Probe every component and return a liveness snapshot."""
+
+        with self._lock:
+            status = self.status(probe=True)
+            self._record_event(
+                "heartbeat",
+                f"probe={status.probe_count}; state={status.state}",
+            )
+            return self.status(probe=False)
+
     def shutdown(self) -> KernelStatus:
         with self._lock:
             if self._state == KernelState.STOPPED:
@@ -225,6 +269,7 @@ class LuminaKernel:
                 self._reason = "stopped before boot"
                 return self.status(probe=False)
             self._state = KernelState.SHUTTING_DOWN
+            self._record_event("shutdown_started", "running shutdown hooks")
             failures: list[str] = []
             for component in reversed(tuple(self._components.values())):
                 if component.shutdown is None:
@@ -239,11 +284,18 @@ class LuminaKernel:
                 if failures
                 else "reversible userspace shutdown complete"
             )
+            self._record_event(
+                "shutdown_failed" if failures else "shutdown_complete",
+                self._reason,
+            )
             return self.status(probe=False)
 
     def _probe_all(self) -> tuple[ComponentHealth, ...]:
+        self._probe_count += 1
+        self._last_probe_at = utc_now()
         results: list[ComponentHealth] = []
         for component in self._components.values():
+            previous = component.health
             try:
                 raw = component.healthcheck()
                 healthy, detail = self._normalize_health(raw)
@@ -258,7 +310,31 @@ class LuminaKernel:
                 detail=detail,
             )
             results.append(component.health)
+            if (
+                previous is None
+                or previous.healthy != component.health.healthy
+                or previous.detail != component.health.detail
+            ):
+                self._record_event(
+                    "component_health",
+                    (
+                        f"{component.name}: "
+                        f"{'healthy' if healthy else 'unhealthy'}; {detail}"
+                    ),
+                )
         return tuple(results)
+
+    def _record_event(self, kind: str, detail: str) -> None:
+        self._event_sequence += 1
+        self._events.append(
+            KernelEvent(
+                sequence=self._event_sequence,
+                kind=kind,
+                state=self._state.value,
+                detail=str(detail)[:500],
+                created_at=utc_now(),
+            )
+        )
 
     @staticmethod
     def _normalize_health(

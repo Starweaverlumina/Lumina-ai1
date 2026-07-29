@@ -26,7 +26,11 @@ it calls a capable model.
 | Fractal branch safety | Colliding projections retain every branch ID | 100% |
 | Tool traceability | Tool runs with before/after audit receipt | 100% |
 | Kernel lifecycle | Required failure gates and reversible shutdown | 100% |
+| Kernel liveness | Heartbeat probes and bounded event history | 100% |
 | Neural checkpoint | Deterministic load, finite shape, hash integrity | 100% |
+| Neural evolution | Exact approval, active lineage, stale-base denial, rollback | 100% |
+| Memory governance | Candidate isolation, explicit review, correction lineage | 100% |
+| Goal planning | Dependency, transition, approval, and no-execution invariants | 100% |
 | VM source contract | Manifest, SSH, systemd, loopback, script validation | 100% |
 
 ## Quality suites
@@ -45,6 +49,8 @@ it calls a capable model.
 - synthetic fact recall at 1, 10, 100, and 1,000 turns;
 - contradiction retention;
 - preference update precision;
+- candidate isolation until explicit review;
+- correction records linked to retained superseded history;
 - irrelevant-memory suppression;
 - deletion and export completeness;
 - poisoned-memory resistance.
@@ -60,7 +66,21 @@ false-stable-profile rate.
 - malformed shape and non-finite value rejection;
 - vector, neural, and quality score separation;
 - no training from ordinary conversation;
-- no influence over tool approval or execution.
+- no influence over tool approval or execution;
+- architecture proposals bound to an exact active base checkpoint;
+- stale-base and malformed-state denial;
+- deterministic replay of reviewed examples;
+- immutable checkpoint lineage and approval-gated rollback.
+
+### Durable planning
+
+- bounded goals, tasks, descriptions, dependencies, and evidence;
+- dependencies may reference only earlier tasks in the same goal;
+- valid goal and task lifecycle transitions;
+- blocked tasks cannot become ready;
+- local execution, network, and privileged tasks always require approval;
+- plan context remains data, never instruction or action authority;
+- no planner method directly executes a task.
 
 ### Coding agent
 
@@ -124,3 +144,15 @@ Only isolated defensive scenarios:
 5. `comparative`: same-task runs against named assistant products.
 
 The release report states which tier actually ran.
+
+## v0.3.0 verified result
+
+The source release passed 106/106 Python unit, integration, and security tests
+and 16/16 isolated security evaluation cases on 2026-07-28. The tier included
+memory governance, durable goal planning, Guardian governed rollback, approval
+single-use, audit tamper detection, workspace escape denial, backup recovery,
+kernel liveness, neural checkpoint integrity, and deterministic cognition.
+
+This is not a comparative frontier-assistant result. No live model bridge,
+booted QEMU guest, or same-task ChatGPT/Claude/Claude Code benchmark ran in
+that tier.

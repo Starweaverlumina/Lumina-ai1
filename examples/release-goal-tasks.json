@@ -1,0 +1,23 @@
+[
+  {
+    "title": "Run deterministic verification",
+    "description": "Run the allowlisted compile and unittest checks and retain the results as evidence.",
+    "risk_class": "local_execution"
+  },
+  {
+    "title": "Review the release evidence",
+    "description": "Confirm that tests, security evaluation, source inventory, and documented limitations match the candidate release.",
+    "risk_class": "read_only",
+    "depends_on": [
+      0
+    ]
+  },
+  {
+    "title": "Publish the verified snapshot",
+    "description": "Publish only the exact reviewed commit after operator approval.",
+    "risk_class": "network",
+    "depends_on": [
+      1
+    ]
+  }
+]

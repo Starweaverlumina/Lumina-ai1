@@ -45,11 +45,40 @@ def run_doctor(runtime: Any) -> dict[str, Any]:
     try:
         with runtime.database.connect() as connection:
             result = connection.execute("PRAGMA quick_check").fetchone()[0]
+            schema_version = int(
+                connection.execute(
+                    """
+                    SELECT version FROM schema_meta
+                    ORDER BY rowid DESC LIMIT 1
+                    """
+                ).fetchone()["version"]
+            )
+            planning_tables = int(
+                connection.execute(
+                    """
+                    SELECT COUNT(*) AS count FROM sqlite_master
+                    WHERE type = 'table'
+                        AND name IN ('goals', 'goal_tasks')
+                    """
+                ).fetchone()["count"]
+            )
         checks.append(
             DiagnosticCheck(
                 "database_integrity",
                 "pass" if str(result).lower() == "ok" else "fail",
                 str(result),
+            )
+        )
+        checks.append(
+            DiagnosticCheck(
+                "continuity_schema",
+                "pass"
+                if schema_version >= 2 and planning_tables == 2
+                else "fail",
+                (
+                    f"schema={schema_version}; "
+                    f"planning_tables={planning_tables}/2"
+                ),
             )
         )
     except sqlite3.Error:
@@ -92,7 +121,7 @@ def run_doctor(runtime: Any) -> dict[str, Any]:
             ),
             (
                 f"{kernel.state}; {len(kernel.components)} component(s); "
-                f"{kernel.reason}"
+                f"probes={kernel.probe_count}; {kernel.reason}"
             ),
         )
     )

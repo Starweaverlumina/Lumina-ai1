@@ -216,9 +216,25 @@
       "name": "Adaptive Neural Guardian",
       "layer": "software",
       "status": "canonical",
-      "description": "Implemented external associative memory using deterministic text vectors and a persistent tied-weight tanh autoencoder. It trains only on explicitly reviewed interactions, contributes a fallible neural similarity signal to recall, and stores hash-verified checkpoints without changing language-model weights or granting action authority.",
-      "provenance": "Reconstructed from verified requirements and independently tested in Lumina Runtime v0.2.0.",
+      "description": "Implemented external associative memory using deterministic text vectors and a persistent tied-weight tanh autoencoder. It trains only on explicitly reviewed interactions, contributes a fallible neural similarity signal to recall, and stores immutable hash-verified checkpoints. Architecture changes and rollbacks require an exact approval bound to the active base checkpoint; Guardian never changes language-model weights or grants action authority.",
+      "provenance": "Reconstructed from verified requirements and independently tested through Lumina Runtime v0.3.0.",
       "supersedes": "system-adaptive-neural-guardian-provisional-2026-07-28"
+    },
+    {
+      "id": "system-continuity-planner",
+      "name": "Lumina Continuity Planner",
+      "layer": "software",
+      "status": "canonical",
+      "description": "Durable bounded goals and dependency-aware task graphs that preserve intent across sessions. Plans are human-visible continuity records only; the planner cannot execute tasks, approve tools, or turn model output into authority.",
+      "provenance": "Recovered runtime-first continuity requirements plus independently tested Lumina Runtime v0.3.0 implementation."
+    },
+    {
+      "id": "system-reviewed-memory-governance",
+      "name": "Reviewed Memory Governance",
+      "layer": "software",
+      "status": "canonical",
+      "description": "Candidate memories remain outside recall until explicit acceptance. A correction creates a new record linked to retained superseded history so continuity can evolve without silently rewriting provenance.",
+      "provenance": "Recovered New Light Nexus and Guardian review requirements plus independently tested Lumina Runtime v0.3.0 implementation."
     },
     {
       "id": "system-aegis",
@@ -368,7 +384,28 @@
       "layer": "software",
       "status": "canonical",
       "statement": "Lumina's neural memory may train only from explicitly reviewed interactions, must checkpoint inspectable non-pickle weights, and may influence recall ranking but never permissions, source mutation, or claims of consciousness.",
-      "provenance": "Adaptive Neural Guardian safety contract and tested v0.2.0 implementation."
+      "provenance": "Adaptive Neural Guardian safety contract and tested v0.3.0 implementation."
+    },
+    {
+      "id": "decision-plans-are-not-authority",
+      "layer": "software",
+      "status": "canonical",
+      "statement": "Goals and task graphs preserve intent and evidence but never execute work or weaken the existing approval, tool, AEGIS, or operator boundaries.",
+      "provenance": "Recovered runtime-first goal requirements reconciled with the tested v0.3.0 least-authority planner."
+    },
+    {
+      "id": "decision-memory-correction-lineage",
+      "layer": "software",
+      "status": "canonical",
+      "statement": "Unreviewed candidate memory remains outside recall, and accepted facts are corrected by linked supersession rather than destructive replacement.",
+      "provenance": "New Light Nexus provenance contract and tested v0.3.0 memory-governance implementation."
+    },
+    {
+      "id": "decision-governed-neural-evolution",
+      "layer": "software",
+      "status": "canonical",
+      "statement": "Guardian architecture changes and rollbacks require exact single-use approval, active-base binding, reviewed-example replay, complete checkpoint validation, immutable lineage, and transactional activation.",
+      "provenance": "Recovered Guardian bounded-evolution requirements and tested v0.3.0 implementation."
     },
     {
       "id": "decision-safe-evolution",

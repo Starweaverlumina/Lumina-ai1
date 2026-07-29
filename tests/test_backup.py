@@ -90,13 +90,15 @@ class BackupTests(unittest.TestCase):
         output = Path(self.temp.name) / "export.json"
         result = export_workspace_json(self.runtime, output)
         payload = json.loads(output.read_text("utf-8"))
-        self.assertEqual(payload["format"], "lumina-readable-export-v1")
+        self.assertEqual(payload["format"], "lumina-readable-export-v2")
         session = next(
             item for item in payload["sessions"] if item["id"] == reply.session_id
         )
         self.assertEqual(len(session["turns"]), 2)
         self.assertTrue(payload["memories"])
         self.assertNotIn("embedding", payload["memories"][0])
+        self.assertIn("goals", payload)
+        self.assertIn("guardian_checkpoints", payload)
         self.assertEqual(result["path"], str(output))
 
 

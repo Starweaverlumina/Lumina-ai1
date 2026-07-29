@@ -96,6 +96,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Probe the Lumina userspace kernel and every registered component",
     )
     subparsers.add_parser(
+        "kernel-heartbeat",
+        help="Probe components and record one in-memory liveness heartbeat",
+    )
+    subparsers.add_parser(
         "neural-status",
         help="Show the persistent Guardian neural-core checkpoint state",
     )
@@ -129,6 +133,34 @@ def build_parser() -> argparse.ArgumentParser:
     memory.add_argument("query")
     memory.add_argument("--limit", type=int, default=8)
 
+    memory_queue = subparsers.add_parser(
+        "memory-review-queue",
+        help="List memory candidates awaiting operator review",
+    )
+    memory_queue.add_argument("--limit", type=int, default=100)
+
+    memory_review = subparsers.add_parser(
+        "memory-review",
+        help="Accept or reject one exact memory candidate",
+    )
+    memory_review.add_argument("memory")
+    memory_review.add_argument("decision", choices=("accepted", "rejected"))
+    memory_review.add_argument("--actor", default="christopher-local")
+
+    memory_supersede = subparsers.add_parser(
+        "memory-supersede",
+        help="Create a provenance-linked correction for one memory",
+    )
+    memory_supersede.add_argument("memory")
+    memory_supersede.add_argument("content")
+    memory_supersede.add_argument("--title")
+    memory_supersede.add_argument("--kind")
+    memory_supersede.add_argument("--confidence", type=float)
+    memory_supersede.add_argument("--salience", type=float)
+    memory_supersede.add_argument("--tag", action="append")
+    memory_supersede.add_argument("--requires-review", action="store_true")
+    memory_supersede.add_argument("--actor", default="christopher-local")
+
     events = subparsers.add_parser("events", help="List runtime events")
     events.add_argument("--session")
     events.add_argument("--limit", type=int, default=100)
@@ -158,6 +190,96 @@ def build_parser() -> argparse.ArgumentParser:
     learn.add_argument("assistant_response")
     learn.add_argument("--quality", type=float, default=0.5)
     learn.add_argument("--namespace", default="project-lumina")
+
+    checkpoints = subparsers.add_parser(
+        "guardian-checkpoints",
+        help="List hash-verified Guardian checkpoints and the active version",
+    )
+    checkpoints.add_argument("--namespace", default="project-lumina")
+    checkpoints.add_argument("--limit", type=int, default=100)
+
+    guardian_architecture = subparsers.add_parser(
+        "guardian-propose-architecture",
+        help="Propose a bounded Guardian architecture change for approval",
+    )
+    guardian_architecture.add_argument("hidden_dimensions", type=int)
+    guardian_architecture.add_argument("reason")
+    guardian_architecture.add_argument(
+        "--namespace",
+        default="project-lumina",
+    )
+    guardian_architecture.add_argument("--epochs-per-example", type=int, default=6)
+    guardian_architecture.add_argument("--session")
+    guardian_architecture.add_argument("--actor", default="christopher-local")
+
+    guardian_rollback = subparsers.add_parser(
+        "guardian-prepare-rollback",
+        help="Prepare an exact Guardian checkpoint rollback for approval",
+    )
+    guardian_rollback.add_argument("checkpoint")
+    guardian_rollback.add_argument("reason")
+    guardian_rollback.add_argument("--namespace", default="project-lumina")
+    guardian_rollback.add_argument("--session")
+    guardian_rollback.add_argument("--actor", default="christopher-local")
+
+    goals = subparsers.add_parser(
+        "goals",
+        help="List durable Lumina goals and their manual tasks",
+    )
+    goals.add_argument("--limit", type=int, default=100)
+
+    goal_create = subparsers.add_parser(
+        "goal-create",
+        help="Create a proposed goal from a bounded JSON task list",
+    )
+    goal_create.add_argument("title")
+    goal_create.add_argument("--description", default="")
+    goal_create.add_argument("--success-criteria", default="")
+    goal_create.add_argument("--priority", type=int, default=50)
+    goal_create.add_argument(
+        "--tasks",
+        type=Path,
+        help="JSON file containing a list of task objects",
+    )
+    goal_create.add_argument("--session")
+    goal_create.add_argument("--actor", default="christopher-local")
+
+    goal_status = subparsers.add_parser(
+        "goal-status",
+        help="Change one goal lifecycle state",
+    )
+    goal_status.add_argument("goal")
+    goal_status.add_argument(
+        "status",
+        choices=("active", "paused", "completed", "cancelled"),
+    )
+    goal_status.add_argument("--actor", default="christopher-local")
+
+    task_status = subparsers.add_parser(
+        "goal-task-status",
+        help="Change a manual goal task state and attach evidence",
+    )
+    task_status.add_argument("goal")
+    task_status.add_argument("task")
+    task_status.add_argument(
+        "status",
+        choices=(
+            "pending",
+            "ready",
+            "blocked",
+            "in_progress",
+            "completed",
+            "cancelled",
+            "failed",
+        ),
+    )
+    task_status.add_argument("--result", default="")
+    task_status.add_argument(
+        "--evidence",
+        type=Path,
+        help="JSON file containing a list of evidence objects",
+    )
+    task_status.add_argument("--actor", default="christopher-local")
 
     fractal = subparsers.add_parser(
         "fractal",
@@ -257,15 +379,73 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _run_stateless_command(args: argparse.Namespace) -> int | None:
+    """Run commands that must not create or mutate a Lumina state directory."""
+
+    if args.command == "fiber-certificate":
+        from .fractal import KellerFiberMap
+
+        _print_json(
+            {
+                "valid": KellerFiberMap.verify_certificate(),
+                "jacobian_determinant": "-2",
+                "witnesses": [
+                    [str(value) for value in point]
+                    for point in KellerFiberMap.WITNESSES
+                ],
+                "target": [
+                    str(value)
+                    for value in KellerFiberMap.COLLISION_TARGET
+                ],
+                "use": "diagnostic-only; never a canonical memory key",
+            }
+        )
+        return 0
+    if args.command == "lab":
+        from .lab import run_job
+
+        try:
+            job = json.loads(args.job.read_text("utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError("lab job file is not valid JSON") from exc
+        if not isinstance(job, dict):
+            raise ValueError("lab job must be a JSON object")
+        _print_json(run_job(job))
+        return 0
+    if args.command == "release":
+        from .release import build_release
+
+        _print_json(
+            asdict(
+                build_release(
+                    Path(args.base_dir),
+                    args.output_dir,
+                )
+            )
+        )
+        return 0
+    if args.command == "verify-release":
+        from .release import verify_release
+
+        _print_json(verify_release(args.archive))
+        return 0
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    runtime = _runtime(args)
 
     try:
+        stateless_result = _run_stateless_command(args)
+        if stateless_result is not None:
+            return stateless_result
+        runtime = _runtime(args)
         if args.command == "status":
             _print_json(runtime.status())
         elif args.command == "kernel-status":
             _print_json(runtime.kernel.status_dict())
+        elif args.command == "kernel-heartbeat":
+            _print_json(asdict(runtime.kernel.heartbeat()))
         elif args.command == "neural-status":
             _print_json(
                 runtime.guardian.status(
@@ -299,6 +479,35 @@ def main(argv: list[str] | None = None) -> int:
                         limit=args.limit,
                     )
                 ]
+            )
+        elif args.command == "memory-review-queue":
+            _print_json(
+                runtime.memory.review_queue(
+                    runtime.workspace_id,
+                    limit=args.limit,
+                )
+            )
+        elif args.command == "memory-review":
+            _print_json(
+                runtime.review_memory(
+                    args.memory,
+                    args.decision,
+                    actor=args.actor,
+                )
+            )
+        elif args.command == "memory-supersede":
+            _print_json(
+                runtime.supersede_memory(
+                    args.memory,
+                    title=args.title,
+                    content=args.content,
+                    kind=args.kind,
+                    confidence=args.confidence,
+                    salience=args.salience,
+                    tags=args.tag,
+                    requires_review=args.requires_review,
+                    actor=args.actor,
+                )
             )
         elif args.command == "events":
             _print_json(
@@ -347,6 +556,94 @@ def main(argv: list[str] | None = None) -> int:
                     namespace=args.namespace,
                 )
             )
+        elif args.command == "guardian-checkpoints":
+            _print_json(
+                runtime.guardian.list_checkpoints(
+                    runtime.workspace_id,
+                    args.namespace,
+                    limit=args.limit,
+                )
+            )
+        elif args.command == "guardian-propose-architecture":
+            _print_json(
+                runtime.guardian_propose_architecture(
+                    hidden_dimensions=args.hidden_dimensions,
+                    reason=args.reason,
+                    namespace=args.namespace,
+                    epochs_per_example=args.epochs_per_example,
+                    session_id=args.session,
+                    actor=args.actor,
+                )
+            )
+        elif args.command == "guardian-prepare-rollback":
+            _print_json(
+                runtime.guardian_prepare_rollback(
+                    checkpoint_id=args.checkpoint,
+                    reason=args.reason,
+                    namespace=args.namespace,
+                    session_id=args.session,
+                    actor=args.actor,
+                )
+            )
+        elif args.command == "goals":
+            _print_json(
+                [
+                    runtime.planning.as_dict(goal)
+                    for goal in runtime.planning.list_goals(
+                        runtime.workspace_id,
+                        limit=args.limit,
+                    )
+                ]
+            )
+        elif args.command == "goal-create":
+            tasks = []
+            if args.tasks is not None:
+                try:
+                    tasks = json.loads(args.tasks.read_text("utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise ValueError("--tasks file is not valid JSON") from exc
+                if not isinstance(tasks, list):
+                    raise ValueError("--tasks JSON must contain a list")
+            _print_json(
+                runtime.create_goal(
+                    title=args.title,
+                    description=args.description,
+                    success_criteria=args.success_criteria,
+                    priority=args.priority,
+                    tasks=tasks,
+                    source_session_id=args.session,
+                    actor=args.actor,
+                )
+            )
+        elif args.command == "goal-status":
+            _print_json(
+                runtime.set_goal_status(
+                    args.goal,
+                    args.status,
+                    actor=args.actor,
+                )
+            )
+        elif args.command == "goal-task-status":
+            evidence = []
+            if args.evidence is not None:
+                try:
+                    evidence = json.loads(args.evidence.read_text("utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise ValueError(
+                        "--evidence file is not valid JSON"
+                    ) from exc
+                if not isinstance(evidence, list):
+                    raise ValueError("--evidence JSON must contain a list")
+            _print_json(
+                runtime.set_goal_task_status(
+                    args.goal,
+                    args.task,
+                    args.status,
+                    result_summary=args.result,
+                    evidence=evidence,
+                    actor=args.actor,
+                )
+            )
         elif args.command == "fractal":
             _print_json(
                 asdict(
@@ -355,24 +652,6 @@ def main(argv: list[str] | None = None) -> int:
                         args.anchor,
                     )
                 )
-            )
-        elif args.command == "fiber-certificate":
-            from .fractal import KellerFiberMap
-
-            _print_json(
-                {
-                    "valid": KellerFiberMap.verify_certificate(),
-                    "jacobian_determinant": "-2",
-                    "witnesses": [
-                        [str(value) for value in point]
-                        for point in KellerFiberMap.WITNESSES
-                    ],
-                    "target": [
-                        str(value)
-                        for value in KellerFiberMap.COLLISION_TARGET
-                    ],
-                    "use": "diagnostic-only; never a canonical memory key",
-                }
             )
         elif args.command == "aegis-status":
             _print_json(runtime.aegis.status())
@@ -440,29 +719,6 @@ def main(argv: list[str] | None = None) -> int:
                 write_report(report, args.output)
             _print_json(asdict(report))
             return 0 if report.success else 1
-        elif args.command == "lab":
-            from .lab import run_job
-
-            try:
-                job = json.loads(args.job.read_text("utf-8"))
-            except (OSError, json.JSONDecodeError) as exc:
-                raise ValueError("lab job file is not valid JSON") from exc
-            _print_json(run_job(job))
-        elif args.command == "release":
-            from .release import build_release
-
-            _print_json(
-                asdict(
-                    build_release(
-                        Path(args.base_dir),
-                        args.output_dir,
-                    )
-                )
-            )
-        elif args.command == "verify-release":
-            from .release import verify_release
-
-            _print_json(verify_release(args.archive))
         elif args.command == "serve":
             from .server import serve
 
@@ -473,7 +729,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             raise ValueError(f"unsupported command: {args.command}")
-    except (KeyError, ValueError, RuntimeError) as exc:
+    except (KeyError, OSError, TypeError, ValueError, RuntimeError) as exc:
         print(f"lumina: {exc}", file=sys.stderr)
         return 2
     return 0

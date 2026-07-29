@@ -13,6 +13,7 @@ from .guardian import GuardianService
 from .memory import MemoryService
 from .models import MemoryCandidate, MemoryKind, PostState, PreState
 from .persona import PersonaPolicy
+from .planning import PlanningService
 from .utils import clamp, tokenize
 
 _STOPWORDS = {
@@ -64,6 +65,7 @@ class StateBuilder:
         deliberator: CTMDeliberator | None = None,
         guardian: GuardianService | None = None,
         fractal_ball: InvertedFractalBall | None = None,
+        planning: PlanningService | None = None,
     ):
         self.database = database
         self.memory = memory
@@ -71,6 +73,7 @@ class StateBuilder:
         self.deliberator = deliberator
         self.guardian = guardian
         self.fractal_ball = fractal_ball
+        self.planning = planning
 
     def build_pre_state(
         self,
@@ -94,6 +97,7 @@ class StateBuilder:
                 if item.score >= 0.15
             ]
         profile = self.database.list_profile_facts(workspace_id)
+        goals = self._goal_context(workspace_id)
         control = self.persona.resolve_control_phrase(user_input)
         anchor_context = self._anchor_context(
             memories,
@@ -120,6 +124,7 @@ class StateBuilder:
             f"Relevant accepted memories: {len(memories)}.",
             f"Explicit Guardian examples recalled: {len(guardian_recalls)}.",
             f"Active profile facts: {len(profile)}.",
+            f"Open durable goals: {len(goals)}.",
         ]
         if control:
             summary_lines.append(
@@ -141,6 +146,7 @@ class StateBuilder:
             memories=memories,
             guardian_recalls=guardian_recalls,
             profile=profile,
+            goals=goals,
             control_action=control.action if control else None,
             deliberation=deliberation,
             fractal=fractal,
@@ -214,6 +220,42 @@ class StateBuilder:
             for item in profile[:12]
         )
         return "\n".join(part for part in parts if part)[:12_000]
+
+    def _goal_context(self, workspace_id: str) -> list[dict[str, Any]]:
+        if self.planning is None:
+            return []
+        goals = self.planning.list_goals(
+            workspace_id,
+            statuses=("active", "proposed", "paused"),
+            limit=8,
+        )
+        output: list[dict[str, Any]] = []
+        for goal in goals:
+            ready = (
+                self.planning.ready_tasks(workspace_id, goal.id)
+                if goal.status == "active"
+                else []
+            )
+            output.append(
+                {
+                    "id": goal.id,
+                    "title": goal.title,
+                    "status": goal.status,
+                    "priority": goal.priority,
+                    "success_criteria": goal.success_criteria,
+                    "ready_tasks": [
+                        {
+                            "id": task.id,
+                            "title": task.title,
+                            "risk_class": task.risk_class,
+                            "requires_approval": task.requires_approval,
+                        }
+                        for task in ready[:8]
+                    ],
+                    "planner_executes_tasks": False,
+                }
+            )
+        return output
 
     @staticmethod
     def _memory_candidates(text: str) -> list[MemoryCandidate]:

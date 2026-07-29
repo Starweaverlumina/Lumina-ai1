@@ -425,6 +425,18 @@ input {
   background: var(--panel);
   color: var(--text);
 }
+textarea:not(#message) {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 15px;
+  resize: vertical;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  outline: none;
+  background: rgba(9, 12, 21, .55);
+  color: var(--text);
+  line-height: 1.5;
+}
 input:focus, textarea:focus { border-color: rgba(155, 134, 255, .55); }
 
 .card-grid {
@@ -467,9 +479,47 @@ input:focus, textarea:focus { border-color: rgba(155, 134, 255, .55); }
 .approval-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 14px; }
 .danger { border-color: rgba(255,122,156,.28); color: #ff9ab3; }
 
+.continuity-form {
+  display: grid;
+  gap: 10px;
+  max-width: 1100px;
+  margin: 0 auto 16px;
+}
+.continuity-form input { min-height: 45px; }
+.continuity-form .primary { justify-self: end; }
+.continuity-columns {
+  display: grid;
+  grid-template-columns: 1.15fr .85fr;
+  gap: 16px;
+  max-width: 1100px;
+  margin: 0 auto 16px;
+}
+.compact-stack { max-width: none; }
+.continuity-card {
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: rgba(7, 10, 18, .42);
+}
+.continuity-card h4 { margin: 4px 0; }
+.continuity-card p:not(.eyebrow) { color: var(--muted); line-height: 1.5; }
+.continuity-card code { color: var(--amber); overflow-wrap: anywhere; font-size: 9px; }
+.task-list { display: grid; gap: 6px; margin-top: 12px; }
+.task-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.025);
+}
+.task-row strong { display: block; font-size: 11px; }
+.task-row small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; }
+
 .metric-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
   gap: 12px;
   margin: 0 0 18px;
 }
@@ -544,7 +594,7 @@ dialog h3 { margin: 9px 0 15px; }
   .composer { margin-bottom: max(10px, env(safe-area-inset-bottom)); }
   .section-intro.split { align-items: start; gap: 16px; }
   .metric-grid { grid-template-columns: 1fr 1fr; }
-  .system-columns { grid-template-columns: 1fr; }
+  .system-columns, .continuity-columns { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 500px) {

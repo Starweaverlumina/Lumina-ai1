@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import io
 import json
 import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
+from lumina_runtime.cli import main
 from lumina_runtime.release import (
     ReleaseError,
     _collect,
@@ -23,6 +27,7 @@ class ReleaseTests(unittest.TestCase):
             result = build_release(ROOT, Path(directory))
             verification = verify_release(Path(result.archive))
             self.assertTrue(verification["valid"])
+            self.assertEqual(result.version, "0.3.0")
             with zipfile.ZipFile(result.archive, "r") as archive:
                 names = archive.namelist()
                 builder = next(
@@ -73,6 +78,28 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn("vm/bin/lumina", relative)
             self.assertNotIn("vm/output/lumina.qcow2", relative)
             self.assertNotIn("vm/secrets/key", relative)
+
+    def test_release_verifier_is_stateless(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            result = build_release(ROOT, Path(directory))
+            output = io.StringIO()
+            with (
+                patch(
+                    "lumina_runtime.cli._runtime",
+                    side_effect=AssertionError("runtime must not initialize"),
+                ),
+                redirect_stdout(output),
+            ):
+                exit_code = main(
+                    [
+                        "--base-dir",
+                        str(ROOT),
+                        "verify-release",
+                        result.archive,
+                    ]
+                )
+            self.assertEqual(exit_code, 0)
+            self.assertTrue(json.loads(output.getvalue())["valid"])
 
 
 if __name__ == "__main__":

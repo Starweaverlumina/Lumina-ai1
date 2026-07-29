@@ -7,6 +7,7 @@ from .kernel import KernelState, LuminaKernel
 from .memory import HashingEmbedder, MemoryService
 from .neural import AssociativeNeuralCore
 from .persona import PersonaPolicy
+from .planning import GoalPlan, GoalTask, PlanningService
 
 __all__ = [
     "Database",
@@ -18,8 +19,11 @@ __all__ = [
     "LuminaKernel",
     "MemoryService",
     "AssociativeNeuralCore",
+    "GoalPlan",
+    "GoalTask",
+    "PlanningService",
     "PersonaPolicy",
     "Settings",
 ]
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

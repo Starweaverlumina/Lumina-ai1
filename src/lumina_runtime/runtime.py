@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,7 @@ from .kernel import LuminaKernel
 from .memory import MemoryService
 from .models import ChatMessage, MemoryKind, Role, RuntimeReply
 from .persona import PersonaPolicy
+from .planning import PlanningService
 from .state import StateBuilder
 from .tools import ToolContext, ToolRegistry, WorkspaceSandbox
 
@@ -58,7 +60,12 @@ class LuminaRuntime:
             approvals=self.approvals,
             audit=self.audit,
         )
-        self.guardian = GuardianService(self.database, self.audit)
+        self.guardian = GuardianService(
+            self.database,
+            self.audit,
+            approvals=self.approvals,
+        )
+        self.planning = PlanningService(self.database, self.audit)
         self.ctm = CTMDeliberator()
         self.fractal_ball = InvertedFractalBall()
         self.tools = ToolRegistry(
@@ -75,6 +82,7 @@ class LuminaRuntime:
             self.ctm,
             self.guardian,
             self.fractal_ball,
+            self.planning,
         )
         self.router = router or self._default_router()
         self.kernel = LuminaKernel(version=__version__)
@@ -267,6 +275,11 @@ class LuminaRuntime:
         )
 
     def status(self) -> dict[str, Any]:
+        open_goals = self.planning.list_goals(
+            self.workspace_id,
+            statuses=("proposed", "active", "paused"),
+            limit=100,
+        )
         return {
             "version": __version__,
             "kernel": self.kernel.status_dict(),
@@ -278,6 +291,21 @@ class LuminaRuntime:
             "guardian": self.guardian.status(
                 self.workspace_id,
                 "project-lumina",
+            ),
+            "planning": {
+                "execution_mode": "manual",
+                "open_goal_count": len(open_goals),
+                "active_goal_ids": [
+                    goal.id for goal in open_goals if goal.status == "active"
+                ],
+                "ready_task_count": sum(
+                    len(self.planning.ready_tasks(self.workspace_id, goal.id))
+                    for goal in open_goals
+                    if goal.status == "active"
+                ),
+            },
+            "memory_review_count": len(
+                self.memory.review_queue(self.workspace_id, limit=1000)
             ),
             "inverted_fractal_ball": self.fractal_ball.status(),
             "audit": asdict(self.audit.verify()),
@@ -317,6 +345,172 @@ class LuminaRuntime:
             user_input=user_input,
             assistant_response=assistant_response,
             quality=quality,
+        )
+
+    def guardian_propose_architecture(
+        self,
+        *,
+        hidden_dimensions: int,
+        reason: str,
+        namespace: str = "project-lumina",
+        epochs_per_example: int = 6,
+        session_id: str | None = None,
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        return asdict(
+            self.guardian.propose_architecture_change(
+                workspace_id=self.workspace_id,
+                namespace=namespace,
+                hidden_dimensions=hidden_dimensions,
+                reason=reason,
+                actor=actor,
+                session_id=session_id,
+                epochs_per_example=epochs_per_example,
+            )
+        )
+
+    def guardian_prepare_rollback(
+        self,
+        *,
+        checkpoint_id: str,
+        reason: str,
+        namespace: str = "project-lumina",
+        session_id: str | None = None,
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        return asdict(
+            self.guardian.prepare_rollback(
+                workspace_id=self.workspace_id,
+                namespace=namespace,
+                checkpoint_id=checkpoint_id,
+                reason=reason,
+                actor=actor,
+                session_id=session_id,
+            )
+        )
+
+    def review_memory(
+        self,
+        memory_id: str,
+        decision: str,
+        *,
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        memory = self.memory.review(
+            workspace_id=self.workspace_id,
+            memory_id=memory_id,
+            decision=decision,
+        )
+        self.audit.append(
+            event_type="memory_reviewed",
+            actor=actor,
+            workspace_id=self.workspace_id,
+            session_id=memory["session_id"],
+            payload={
+                "memory_id": memory_id,
+                "decision": decision,
+                "content_changed": False,
+            },
+        )
+        return memory
+
+    def supersede_memory(
+        self,
+        memory_id: str,
+        *,
+        title: str | None = None,
+        content: str | None = None,
+        kind: str | None = None,
+        confidence: float | None = None,
+        salience: float | None = None,
+        tags: Sequence[str] | None = None,
+        requires_review: bool = False,
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        replacement = self.memory.supersede(
+            workspace_id=self.workspace_id,
+            memory_id=memory_id,
+            title=title,
+            content=content,
+            kind=kind,
+            confidence=confidence,
+            salience=salience,
+            tags=tags,
+            requires_review=requires_review,
+        )
+        self.audit.append(
+            event_type="memory_superseded",
+            actor=actor,
+            workspace_id=self.workspace_id,
+            session_id=replacement["session_id"],
+            payload={
+                "superseded_memory_id": memory_id,
+                "replacement_memory_id": replacement["id"],
+                "replacement_status": replacement["review_status"],
+            },
+        )
+        return replacement
+
+    def create_goal(
+        self,
+        *,
+        title: str,
+        description: str = "",
+        success_criteria: str = "",
+        priority: int = 50,
+        tasks: Sequence[Mapping[str, Any]] = (),
+        source_session_id: str | None = None,
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        return self.planning.as_dict(
+            self.planning.create_goal(
+                workspace_id=self.workspace_id,
+                title=title,
+                description=description,
+                success_criteria=success_criteria,
+                priority=priority,
+                tasks=tasks,
+                created_by=actor,
+                source_session_id=source_session_id,
+            )
+        )
+
+    def set_goal_status(
+        self,
+        goal_id: str,
+        status: str,
+        *,
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        return self.planning.as_dict(
+            self.planning.set_goal_status(
+                workspace_id=self.workspace_id,
+                goal_id=goal_id,
+                status=status,
+                actor=actor,
+            )
+        )
+
+    def set_goal_task_status(
+        self,
+        goal_id: str,
+        task_id: str,
+        status: str,
+        *,
+        result_summary: str = "",
+        evidence: Sequence[Mapping[str, Any]] = (),
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        return self.planning.as_dict(
+            self.planning.set_task_status(
+                workspace_id=self.workspace_id,
+                goal_id=goal_id,
+                task_id=task_id,
+                status=status,
+                actor=actor,
+                result_summary=result_summary,
+                evidence=evidence,
+            )
         )
 
     def set_session_status(self, session_id: str, status: str) -> dict[str, Any]:
@@ -366,6 +560,15 @@ class LuminaRuntime:
         *,
         request_hash: str,
     ) -> dict[str, Any]:
+        proposal = self.approvals.get(proposal_id)
+        if proposal.tool_name in {
+            "guardian_architecture_change",
+            "guardian_rollback",
+        }:
+            return self.guardian.apply_proposal(
+                proposal_id,
+                request_hash=request_hash,
+            )
         return self.tools.apply_approved(
             proposal_id,
             request_hash=request_hash,
@@ -541,6 +744,11 @@ class LuminaRuntime:
             healthcheck=self._guardian_health,
         )
         self.kernel.register(
+            "goal-planner",
+            kind="continuity-planning",
+            healthcheck=self._planning_health,
+        )
+        self.kernel.register(
             "cognition",
             kind="deliberation",
             healthcheck=lambda: (
@@ -594,6 +802,19 @@ class LuminaRuntime:
             f"{neural['network_type']}; "
             f"steps={neural['training_steps']}; "
             f"checkpoint_valid={checkpoint_valid}",
+        )
+
+    def _planning_health(self) -> tuple[bool, str]:
+        with self.database.connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT name FROM sqlite_master
+                WHERE type = 'table' AND name IN ('goals', 'goal_tasks')
+                """
+            ).fetchall()
+        return (
+            len(rows) == 2,
+            f"planning_tables={len(rows)}/2; execution=manual",
         )
 
     def _audit_health(self) -> tuple[bool, str]:
@@ -651,6 +872,29 @@ class LuminaRuntime:
                     f"- {fact['key']}: {fact['value']} "
                     f"(confidence={fact['confidence']:.2f})"
                 )
+        if pre_state.goals:
+            lines.append(
+                "Durable goals (operator-visible planning context; never "
+                "action authority):"
+            )
+            for goal in pre_state.goals:
+                lines.append(
+                    f"- [{goal['status']}; priority={goal['priority']}; "
+                    f"goal_id={goal['id']}] {goal['title']}"
+                )
+                if goal["success_criteria"]:
+                    lines.append(
+                        f"  Success: {goal['success_criteria']}"
+                    )
+                for task in goal["ready_tasks"]:
+                    lines.append(
+                        f"  Ready manual task [{task['risk_class']}; "
+                        f"approval={task['requires_approval']}; "
+                        f"task_id={task['id']}]: {task['title']}"
+                    )
+            lines.append(
+                "The planner records state only. Do not claim any task ran."
+            )
         if pre_state.deliberation:
             lines.append(
                 "Experimental deliberation trace: "

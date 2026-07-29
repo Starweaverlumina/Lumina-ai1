@@ -55,12 +55,14 @@ function setView(name) {
     chat: ["LIVE WORKSPACE", currentSessionTitle()],
     memory: ["NEW LIGHT NEXUS", "Persistent memory"],
     approvals: ["CONSENT GATE", "Pending actions"],
+    continuity: ["CONTINUITY STUDIO", "Goals and governed learning"],
     systems: ["RUNTIME TELEMETRY", "Systems and boundaries"],
   };
   $("#view-kicker").textContent = labels[name][0];
   $("#view-title").textContent = labels[name][1];
   document.querySelector(".rail").classList.remove("open");
   if (name === "approvals") loadApprovals();
+  if (name === "continuity") loadContinuity();
   if (name === "systems") loadSystems();
 }
 
@@ -82,6 +84,10 @@ async function loadStatus() {
     const count = state.status.pending_approvals.length;
     $("#approval-badge").textContent = count;
     $("#approval-badge").classList.toggle("hidden", count === 0);
+    const continuityCount = (state.status.planning?.open_goal_count || 0)
+      + (state.status.memory_review_count || 0);
+    $("#continuity-badge").textContent = continuityCount;
+    $("#continuity-badge").classList.toggle("hidden", continuityCount === 0);
   } catch (error) {
     $("#rail-dot").className = "status-dot bad";
     $("#rail-status").textContent = "Runtime unavailable";
@@ -270,6 +276,167 @@ function confirmExact(title, body) {
   });
 }
 
+async function loadContinuity() {
+  const goalList = $("#goal-list");
+  const memoryList = $("#memory-review-list");
+  const checkpointList = $("#checkpoint-list");
+  goalList.innerHTML = '<div class="empty-state">Loading durable goals…</div>';
+  memoryList.innerHTML = '<div class="empty-state">Loading review queue…</div>';
+  checkpointList.innerHTML = '<div class="empty-state">Loading neural lineage…</div>';
+  try {
+    const [goals, memories, checkpoints] = await Promise.all([
+      api("/api/goals?limit=100"),
+      api("/api/memory-review?limit=100"),
+      api("/api/guardian/checkpoints?namespace=project-lumina&limit=100"),
+    ]);
+    $("#goal-summary").textContent = `${goals.length} recorded`;
+    $("#memory-review-summary").textContent = `${memories.length} awaiting review`;
+    goalList.innerHTML = goals.length ? goals.map((goal) => `
+      <article class="continuity-card" data-goal="${escapeHtml(goal.id)}">
+        <div class="approval-top">
+          <div>
+            <p class="eyebrow">${escapeHtml(goal.status)} · priority ${goal.priority}</p>
+            <h4>${escapeHtml(goal.title)}</h4>
+          </div>
+          <code>${escapeHtml(goal.id)}</code>
+        </div>
+        ${goal.description ? `<p>${escapeHtml(goal.description)}</p>` : ""}
+        <div class="task-list">
+          ${goal.tasks.map((task) => {
+            const nextAction = taskNextAction(task, goal);
+            return `
+            <div class="task-row" data-task="${escapeHtml(task.id)}">
+              <div>
+                <strong>${task.position + 1}. ${escapeHtml(task.title)}</strong>
+                <small>${escapeHtml(task.status)} · ${escapeHtml(task.risk_class)}${task.requires_approval ? " · approval required for execution" : ""}</small>
+              </div>
+              ${nextAction ? `<button class="secondary compact task-action" type="button" data-next="${nextAction}">${escapeHtml(nextAction)}</button>` : ""}
+            </div>
+          `}).join("")}
+        </div>
+        <div class="approval-actions">
+          ${goal.status === "proposed" ? '<button class="primary goal-action" data-status="active" type="button">Activate</button>' : ""}
+          ${goal.status === "active" ? '<button class="secondary goal-action" data-status="paused" type="button">Pause</button>' : ""}
+          ${goal.status === "paused" ? '<button class="primary goal-action" data-status="active" type="button">Resume</button>' : ""}
+          ${["proposed", "active", "paused"].includes(goal.status) ? '<button class="secondary danger goal-action" data-status="cancelled" type="button">Cancel</button>' : ""}
+        </div>
+      </article>
+    `).join("") : '<div class="empty-state">No durable goals yet. Create one above.</div>';
+
+    memoryList.innerHTML = memories.length ? memories.map((memory) => `
+      <article class="continuity-card" data-memory="${escapeHtml(memory.id)}">
+        <p class="eyebrow">${escapeHtml(memory.kind)} · confidence ${Math.round(memory.confidence * 100)}%</p>
+        <h4>${escapeHtml(memory.title)}</h4>
+        <p>${escapeHtml(memory.content)}</p>
+        <div class="approval-actions">
+          <button class="secondary danger memory-review-action" data-decision="rejected" type="button">Reject</button>
+          <button class="primary memory-review-action" data-decision="accepted" type="button">Accept</button>
+        </div>
+      </article>
+    `).join("") : '<div class="empty-state">No memory candidates await review.</div>';
+
+    checkpointList.innerHTML = checkpoints.length ? checkpoints.map((item) => `
+      <div class="status-row">
+        <i class="${item.active && item.valid ? "ready" : item.valid ? "" : "warn"}"></i>
+        <strong>${escapeHtml(item.id)}${item.active ? " · active" : ""}</strong>
+        <small>${item.valid ? "hash verified" : "invalid"} · ${escapeHtml(item.created_at)}</small>
+      </div>
+    `).join("") : '<div class="empty-state">No Guardian checkpoint exists until an interaction is explicitly learned.</div>';
+
+    $$(".goal-action").forEach((button) => {
+      button.addEventListener("click", () => {
+        const goalId = button.closest("[data-goal]").dataset.goal;
+        changeGoalStatus(goalId, button.dataset.status);
+      });
+    });
+    $$(".task-action").forEach((button) => {
+      button.addEventListener("click", () => {
+        const goalId = button.closest("[data-goal]").dataset.goal;
+        const taskId = button.closest("[data-task]").dataset.task;
+        changeTaskStatus(goalId, taskId, button.dataset.next);
+      });
+    });
+    $$(".memory-review-action").forEach((button) => {
+      button.addEventListener("click", () => {
+        const memoryId = button.closest("[data-memory]").dataset.memory;
+        reviewMemory(memoryId, button.dataset.decision);
+      });
+    });
+    const continuityCount = goals.filter((goal) => ["proposed", "active", "paused"].includes(goal.status)).length + memories.length;
+    $("#continuity-badge").textContent = continuityCount;
+    $("#continuity-badge").classList.toggle("hidden", continuityCount === 0);
+  } catch (error) {
+    goalList.innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
+    memoryList.innerHTML = '<div class="empty-state">Unavailable.</div>';
+    checkpointList.innerHTML = '<div class="empty-state">Unavailable.</div>';
+  }
+}
+
+function taskNextAction(task, goal) {
+  const completed = new Set(
+    goal.tasks.filter((item) => item.status === "completed").map((item) => item.id),
+  );
+  const dependenciesComplete = task.depends_on.every((id) => completed.has(id));
+  if (task.status === "pending") return dependenciesComplete ? "ready" : "";
+  if (task.status === "ready") return goal.status === "active" ? "in_progress" : "";
+  if (task.status === "blocked" || task.status === "failed") return "pending";
+  if (task.status === "in_progress") return "completed";
+  return "";
+}
+
+async function changeGoalStatus(goalId, status) {
+  const confirmed = await confirmExact(
+    `Set goal ${status}`,
+    JSON.stringify({ goal_id: goalId, status, execution: "none" }, null, 2),
+  );
+  if (!confirmed) return;
+  try {
+    await api("/api/goals/status", {
+      method: "POST",
+      body: JSON.stringify({ goal_id: goalId, status }),
+    });
+    toast(`Goal is now ${status}`);
+    await Promise.all([loadContinuity(), loadStatus()]);
+  } catch (error) { toast(error.message, true); }
+}
+
+async function changeTaskStatus(goalId, taskId, status) {
+  const confirmed = await confirmExact(
+    `Set task ${status}`,
+    JSON.stringify({
+      goal_id: goalId,
+      task_id: taskId,
+      status,
+      planner_executes_task: false,
+    }, null, 2),
+  );
+  if (!confirmed) return;
+  try {
+    await api("/api/goals/task-status", {
+      method: "POST",
+      body: JSON.stringify({ goal_id: goalId, task_id: taskId, status }),
+    });
+    toast(`Task is now ${status}`);
+    await Promise.all([loadContinuity(), loadStatus()]);
+  } catch (error) { toast(error.message, true); }
+}
+
+async function reviewMemory(memoryId, decision) {
+  const confirmed = await confirmExact(
+    `${decision === "accepted" ? "Accept" : "Reject"} memory`,
+    JSON.stringify({ memory_id: memoryId, decision }, null, 2),
+  );
+  if (!confirmed) return;
+  try {
+    await api("/api/memory/review", {
+      method: "POST",
+      body: JSON.stringify({ memory_id: memoryId, decision }),
+    });
+    toast(`Memory ${decision}`);
+    await Promise.all([loadContinuity(), loadStatus()]);
+  } catch (error) { toast(error.message, true); }
+}
+
 async function loadSystems() {
   try {
     const [status, doctor, audit] = await Promise.all([
@@ -281,6 +448,7 @@ async function loadSystems() {
       ["Sessions", status.stats.sessions || 0, "Persistent threads"],
       ["Turns", status.stats.turns || 0, "Stored exchanges"],
       ["Memories", status.stats.memories || 0, "Nexus records"],
+      ["Goals", status.stats.goals || 0, "Manual continuity plans"],
       ["Guardian", status.guardian.interaction_count || 0, "Explicit examples"],
     ];
     $("#system-metrics").innerHTML = metrics.map(([label, value, detail]) => `
@@ -335,12 +503,37 @@ $$(".nav-item").forEach((item) => item.addEventListener("click", () => setView(i
 $("#new-session").addEventListener("click", createSession);
 $("#refresh-sessions").addEventListener("click", loadSessions);
 $("#refresh-approvals").addEventListener("click", loadApprovals);
+$("#refresh-continuity").addEventListener("click", loadContinuity);
 $("#refresh-systems").addEventListener("click", loadSystems);
 $("#mobile-menu").addEventListener("click", () => document.querySelector(".rail").classList.toggle("open"));
 $("#memory-search").addEventListener("submit", (event) => {
   event.preventDefault();
   const query = $("#memory-query").value.trim();
   if (query) searchMemory(query);
+});
+$("#goal-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const title = $("#goal-title").value.trim();
+  if (!title) return;
+  const tasks = $("#goal-tasks").value
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => ({ title: line }));
+  try {
+    await api("/api/goals", {
+      method: "POST",
+      body: JSON.stringify({
+        title,
+        description: $("#goal-description").value.trim(),
+        success_criteria: $("#goal-success").value.trim(),
+        tasks,
+      }),
+    });
+    event.target.reset();
+    toast("Durable goal proposed; no task was executed");
+    await Promise.all([loadContinuity(), loadStatus()]);
+  } catch (error) { toast(error.message, true); }
 });
 $("#backup-button").addEventListener("click", async () => {
   const confirmed = await confirmExact("Create verified backup", "Create a new immutable .luminabackup archive in the Lumina exports folder.");
@@ -351,4 +544,4 @@ $("#backup-button").addEventListener("click", async () => {
   } catch (error) { toast(error.message, true); }
 });
 
-Promise.all([loadStatus(), loadSessions(), loadApprovals()]).catch((error) => toast(error.message, true));
+Promise.all([loadStatus(), loadSessions(), loadApprovals(), loadContinuity()]).catch((error) => toast(error.message, true));

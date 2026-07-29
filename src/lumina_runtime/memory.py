@@ -162,3 +162,98 @@ class MemoryService:
                 f"memory_id={hit.id}] {hit.content}"
             )
         return hits, "\n".join(lines)
+
+    def review_queue(
+        self,
+        workspace_id: str,
+        *,
+        limit: int = 100,
+    ) -> list[dict]:
+        """Return memory candidates that still require operator judgment."""
+
+        return self.database.list_memory_rows(
+            workspace_id,
+            states=("candidate",),
+            limit=max(1, min(int(limit), 1000)),
+        )
+
+    def review(
+        self,
+        *,
+        workspace_id: str,
+        memory_id: str,
+        decision: str,
+    ) -> dict:
+        """Accept or reject one exact candidate without rewriting its text."""
+
+        if decision not in {"accepted", "rejected"}:
+            raise ValueError("memory decision must be accepted or rejected")
+        memory = self.database.get_memory(
+            memory_id,
+            workspace_id=workspace_id,
+        )
+        if memory is None:
+            raise KeyError(f"unknown memory: {memory_id}")
+        if memory["review_status"] != "candidate":
+            raise ValueError("only candidate memories can be reviewed")
+        return self.database.set_memory_review_status(
+            memory_id,
+            workspace_id=workspace_id,
+            status=decision,
+        )
+
+    def supersede(
+        self,
+        *,
+        workspace_id: str,
+        memory_id: str,
+        title: str | None = None,
+        content: str | None = None,
+        kind: MemoryKind | str | None = None,
+        confidence: float | None = None,
+        salience: float | None = None,
+        tags: Sequence[str] | None = None,
+        requires_review: bool = False,
+    ) -> dict:
+        """Create a provenance-linked correction and retire the old memory."""
+
+        existing = self.database.get_memory(
+            memory_id,
+            workspace_id=workspace_id,
+        )
+        if existing is None:
+            raise KeyError(f"unknown memory: {memory_id}")
+        replacement_title = (title if title is not None else existing["title"]).strip()
+        replacement_content = (
+            content if content is not None else existing["content"]
+        ).strip()
+        replacement_kind = (
+            kind.value
+            if isinstance(kind, MemoryKind)
+            else str(kind)
+            if kind is not None
+            else existing["kind"]
+        )
+        embedding = self.embedder.encode(
+            f"{replacement_title}\n{replacement_content}"
+        )
+        return self.database.supersede_memory(
+            memory_id,
+            workspace_id=workspace_id,
+            kind=replacement_kind,
+            title=replacement_title,
+            content=replacement_content,
+            embedding=embedding,
+            confidence=(
+                float(existing["confidence"])
+                if confidence is None
+                else clamp(confidence)
+            ),
+            salience=(
+                float(existing["salience"])
+                if salience is None
+                else clamp(salience)
+            ),
+            tags=existing["tags"] if tags is None else tags,
+            review_status="candidate" if requires_review else "accepted",
+        )

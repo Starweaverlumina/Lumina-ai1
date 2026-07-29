@@ -9,6 +9,7 @@ from pathlib import Path
 
 from lumina_runtime.bridges import BridgeRouter, OfflineBridge
 from lumina_runtime.config import Settings
+from lumina_runtime.models import MemoryKind
 from lumina_runtime.runtime import LuminaRuntime
 from lumina_runtime.server import LuminaHTTPServer, LuminaHandler
 
@@ -118,6 +119,64 @@ class ServerTests(unittest.TestCase):
             headers={"Host": "attacker.invalid"},
         )
         self.assertEqual(response.status, 403)
+
+    def test_goal_and_memory_governance_routes(self) -> None:
+        headers = {
+            "Content-Type": "application/json",
+            "X-Lumina-Request": "local-console",
+        }
+        response, data = self.request(
+            "POST",
+            "/api/goals",
+            body=json.dumps(
+                {
+                    "title": "Verify continuity",
+                    "tasks": [
+                        {"title": "Inspect evidence"},
+                        {
+                            "title": "Record result",
+                            "depends_on": [0],
+                            "risk_class": "local_write",
+                        },
+                    ],
+                }
+            ),
+            headers=headers,
+        )
+        self.assertEqual(response.status, 201)
+        goal = json.loads(data)
+        self.assertEqual(goal["status"], "proposed")
+        self.assertEqual(len(goal["tasks"]), 2)
+
+        response, data = self.request("GET", "/api/goals")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(data)[0]["id"], goal["id"])
+
+        candidate = self.runtime.memory.remember(
+            workspace_id=self.runtime.workspace_id,
+            kind=MemoryKind.SEMANTIC,
+            title="Candidate",
+            content="This needs operator review.",
+            confidence=0.6,
+            salience=0.4,
+            requires_review=True,
+        )
+        response, data = self.request("GET", "/api/memory-review")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(data)[0]["id"], candidate)
+        response, data = self.request(
+            "POST",
+            "/api/memory/review",
+            body=json.dumps(
+                {
+                    "memory_id": candidate,
+                    "decision": "accepted",
+                }
+            ),
+            headers=headers,
+        )
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(data)["review_status"], "accepted")
 
 
 if __name__ == "__main__":

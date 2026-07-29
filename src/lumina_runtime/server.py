@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from . import __version__
 from .backup import create_backup, export_workspace_json
 from .diagnostics import run_doctor
 
@@ -53,7 +54,7 @@ class LuminaHTTPServer(ThreadingHTTPServer):
 
 
 class LuminaHandler(BaseHTTPRequestHandler):
-    server_version = "LuminaConsole/0.2"
+    server_version = f"LuminaConsole/{__version__}"
 
     @property
     def runtime(self):
@@ -110,6 +111,38 @@ class LuminaHandler(BaseHTTPRequestHandler):
                     text,
                     limit=limit,
                 )]
+            )
+        elif path == "/api/memory-review":
+            limit = self._query_int(query, "limit", 100, 1, 1000)
+            self._send_json(
+                runtime.memory.review_queue(
+                    runtime.workspace_id,
+                    limit=limit,
+                )
+            )
+        elif path == "/api/goals":
+            limit = self._query_int(query, "limit", 100, 1, 500)
+            self._send_json(
+                [
+                    runtime.planning.as_dict(goal)
+                    for goal in runtime.planning.list_goals(
+                        runtime.workspace_id,
+                        limit=limit,
+                    )
+                ]
+            )
+        elif path == "/api/guardian/checkpoints":
+            limit = self._query_int(query, "limit", 100, 1, 1000)
+            namespace = query.get(
+                "namespace",
+                ["project-lumina"],
+            )[0]
+            self._send_json(
+                runtime.guardian.list_checkpoints(
+                    runtime.workspace_id,
+                    namespace,
+                    limit=limit,
+                )
             )
         elif path == "/api/events":
             limit = self._query_int(query, "limit", 100, 1, 1000)
@@ -197,6 +230,126 @@ class LuminaHandler(BaseHTTPRequestHandler):
                     quality=float(body.get("quality", 0.5)),
                     namespace=self._optional_text(body, "namespace", 100)
                     or "project-lumina",
+                )
+            )
+        elif path == "/api/guardian/propose-architecture":
+            self._send_json(
+                runtime.guardian_propose_architecture(
+                    hidden_dimensions=int(body.get("hidden_dimensions", 0)),
+                    reason=self._required_text(body, "reason", 1000),
+                    namespace=self._optional_text(body, "namespace", 100)
+                    or "project-lumina",
+                    epochs_per_example=int(body.get("epochs_per_example", 6)),
+                    session_id=self._optional_text(body, "session_id", 128),
+                    actor="christopher-web-console",
+                ),
+                HTTPStatus.CREATED,
+            )
+        elif path == "/api/guardian/prepare-rollback":
+            self._send_json(
+                runtime.guardian_prepare_rollback(
+                    checkpoint_id=self._required_text(
+                        body,
+                        "checkpoint_id",
+                        128,
+                    ),
+                    reason=self._required_text(body, "reason", 1000),
+                    namespace=self._optional_text(body, "namespace", 100)
+                    or "project-lumina",
+                    session_id=self._optional_text(body, "session_id", 128),
+                    actor="christopher-web-console",
+                ),
+                HTTPStatus.CREATED,
+            )
+        elif path == "/api/memory/review":
+            self._send_json(
+                runtime.review_memory(
+                    self._required_text(body, "memory_id", 128),
+                    self._required_text(body, "decision", 32),
+                    actor="christopher-web-console",
+                )
+            )
+        elif path == "/api/memory/supersede":
+            tags = body.get("tags")
+            if tags is not None and not isinstance(tags, list):
+                raise ValueError("tags must be a list")
+            self._send_json(
+                runtime.supersede_memory(
+                    self._required_text(body, "memory_id", 128),
+                    title=self._optional_text(body, "title", 500),
+                    content=self._optional_text(body, "content", 200_000),
+                    kind=self._optional_text(body, "kind", 100),
+                    confidence=(
+                        None
+                        if body.get("confidence") is None
+                        else float(body["confidence"])
+                    ),
+                    salience=(
+                        None
+                        if body.get("salience") is None
+                        else float(body["salience"])
+                    ),
+                    tags=tags,
+                    requires_review=bool(body.get("requires_review", False)),
+                    actor="christopher-web-console",
+                ),
+                HTTPStatus.CREATED,
+            )
+        elif path == "/api/goals":
+            tasks = body.get("tasks", [])
+            if not isinstance(tasks, list):
+                raise ValueError("tasks must be a list")
+            self._send_json(
+                runtime.create_goal(
+                    title=self._required_text(body, "title", 200),
+                    description=self._optional_text(
+                        body,
+                        "description",
+                        10_000,
+                    )
+                    or "",
+                    success_criteria=self._optional_text(
+                        body,
+                        "success_criteria",
+                        5_000,
+                    )
+                    or "",
+                    priority=int(body.get("priority", 50)),
+                    tasks=tasks,
+                    source_session_id=self._optional_text(
+                        body,
+                        "source_session_id",
+                        128,
+                    ),
+                    actor="christopher-web-console",
+                ),
+                HTTPStatus.CREATED,
+            )
+        elif path == "/api/goals/status":
+            self._send_json(
+                runtime.set_goal_status(
+                    self._required_text(body, "goal_id", 128),
+                    self._required_text(body, "status", 32),
+                    actor="christopher-web-console",
+                )
+            )
+        elif path == "/api/goals/task-status":
+            evidence = body.get("evidence", [])
+            if not isinstance(evidence, list):
+                raise ValueError("evidence must be a list")
+            self._send_json(
+                runtime.set_goal_task_status(
+                    self._required_text(body, "goal_id", 128),
+                    self._required_text(body, "task_id", 128),
+                    self._required_text(body, "status", 32),
+                    result_summary=self._optional_text(
+                        body,
+                        "result_summary",
+                        10_000,
+                    )
+                    or "",
+                    evidence=evidence,
+                    actor="christopher-web-console",
                 )
             )
         elif path == "/api/backup":

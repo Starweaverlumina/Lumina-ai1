@@ -19,6 +19,8 @@ flowchart TD
     L --> K["Lumina userspace kernel"]
     U["User / UI / CLI"] --> K
     K --> M["New Light Nexus"]
+    K --> Q["Goal planner"]
+    Q --> M
     K --> F["Inverted Fractal Ball"]
     M --> F
     F --> C
@@ -40,7 +42,8 @@ Every conversational turn uses the same lifecycle:
 1. Accept and normalize input.
 2. Persist the user turn.
 3. Build pre-state from recent turns, relevant memories, stable preferences,
-   open questions, active consent, affect signals, and safety context.
+   open durable goals, dependency-ready manual tasks, open questions, active
+   consent, affect signals, and safety context.
 4. Run the branch-aware Inverted Fractal Ball against a source-derived
    CenterAnchor snapshot.
 5. Run bounded deliberation, extending its minimum ticks when the ball reports
@@ -61,9 +64,10 @@ bridge is selected.
 ### Lumina kernel
 
 The `LuminaKernel` userspace microkernel owns boot identity, component
-registration, health gates, operational state, panic handling, orchestration,
-and reversible shutdown. It is the only component allowed to advance a
-session. It has no direct shell, root, hardware, or hypervisor authority.
+registration, health gates, operational state, panic handling, bounded
+heartbeat history, orchestration, and reversible shutdown. It is the only
+component allowed to advance a session. It has no direct shell, root, hardware,
+or hypervisor authority.
 
 Linux remains the operating-system kernel. The supported dedicated deployment
 runs Lumina as a non-root systemd service inside the hardened QEMU/KVM guest
@@ -89,6 +93,21 @@ Memory layers:
 Every derived memory stores its source turn or event. Recall is ranked evidence,
 not automatically true.
 
+Candidate memories stay out of normal recall until accepted. A correction
+creates a new memory linked through `supersedes_id` and retires the old record;
+the old bytes remain exportable for provenance.
+
+### Continuity planner
+
+The planner stores durable goals, success criteria, ordered task graphs,
+dependencies, lifecycle state, result summaries, and bounded evidence.
+
+It has no execute method. It never calls a bridge, tool, network, AEGIS, or
+background scheduler. Tasks tagged `local_execution`, `network`, or
+`privileged` always retain an approval requirement even if an input attempts to
+disable it. Active goals and dependency-ready tasks enter pre-state only as
+fallible planning context.
+
 ### Model bridges
 
 All bridges implement one contract:
@@ -107,7 +126,14 @@ Guardian is an external associative-learning sidecar inside the process for the
 first release, behind a narrow interface. It encodes explicitly accepted
 examples, trains a bounded `256 → 16 → 256` tied-weight tanh autoencoder, ranks
 related context using separate vector/neural/quality signals, checkpoints
-inspectable JSON weights, and verifies the audit chain.
+inspectable JSON weights, and verifies the audit chain. Reviewed learning
+atomically stores the interaction, new checkpoint, and active-version pointer.
+
+Architecture changes rebuild a bounded network from at most 5,000 reviewed
+examples. Architecture activation and rollback both use expiring,
+exact-request approval proposals bound to the active base checkpoint. A stale
+base fails. Checkpoint verification covers SHA-256, JSON schema, finite
+centroid, dimensions, and neural tensor shapes.
 
 It cannot alter the host model, grant capabilities, change architecture without
 separate approval, or claim consciousness.

@@ -37,6 +37,10 @@
             <span>◇</span> Approvals
             <b id="approval-badge" class="badge hidden">0</b>
           </button>
+          <button class="nav-item" data-view="continuity" type="button">
+            <span>✦</span> Continuity
+            <b id="continuity-badge" class="badge hidden">0</b>
+          </button>
           <button class="nav-item" data-view="systems" type="button">
             <span>⌬</span> Systems
           </button>
@@ -124,6 +128,51 @@
             <button id="refresh-approvals" class="secondary" type="button">Refresh</button>
           </div>
           <div id="approval-list" class="stack"></div>
+        </section>
+
+        <section id="view-continuity" class="view">
+          <div class="section-intro split">
+            <div>
+              <p class="eyebrow">CONTINUITY STUDIO</p>
+              <h3>Goals, memory review, and neural lineage</h3>
+              <p>Plans remain manual. Memory corrections keep provenance. Neural changes still require exact approval.</p>
+            </div>
+            <button id="refresh-continuity" class="secondary" type="button">Refresh</button>
+          </div>
+          <form id="goal-form" class="panel continuity-form">
+            <div class="panel-heading">
+              <h4>Propose a durable goal</h4>
+              <span>No automatic execution</span>
+            </div>
+            <input id="goal-title" maxlength="200" placeholder="Goal title" required>
+            <textarea id="goal-description" rows="2" maxlength="10000" placeholder="Why this matters"></textarea>
+            <textarea id="goal-success" rows="2" maxlength="5000" placeholder="Observable success criteria"></textarea>
+            <textarea id="goal-tasks" rows="4" placeholder="One manual task per line"></textarea>
+            <button class="primary" type="submit">Create proposed goal</button>
+          </form>
+          <div class="continuity-columns">
+            <article class="panel">
+              <div class="panel-heading">
+                <h4>Goal graph</h4>
+                <span id="goal-summary">Loading…</span>
+              </div>
+              <div id="goal-list" class="stack compact-stack"></div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading">
+                <h4>Memory review</h4>
+                <span id="memory-review-summary">Loading…</span>
+              </div>
+              <div id="memory-review-list" class="stack compact-stack"></div>
+            </article>
+          </div>
+          <article class="panel">
+            <div class="panel-heading">
+              <h4>Guardian checkpoint lineage</h4>
+              <span>Hash verified · activation is approval-gated</span>
+            </div>
+            <div id="checkpoint-list" class="status-list"></div>
+          </article>
         </section>
 
         <section id="view-systems" class="view">
