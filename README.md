@@ -16,7 +16,7 @@ provider does not erase Lumina.
 
 ## Verified release state
 
-Version `0.3.0` contains a working, tested runtime:
+Version `0.5.0` contains a working, tested runtime:
 
 - userspace Lumina kernel with component boot, heartbeat, health, panic,
   bounded event history, and shutdown;
@@ -26,6 +26,14 @@ Version `0.3.0` contains a working, tested runtime:
 - local Ollama, optional Anthropic, generic JSON, and offline bridges;
 - reviewed memory queue, correction lineage, and supersession without
   destructive history rewriting;
+- private content-addressed Markdown source vault with SHA-256 integrity,
+  deterministic line locators, entity-assisted ranking, and fail-closed recall;
+- persistent curiosity and bounded lexical affect signals with source-turn
+  provenance;
+- deterministic, source-hashed session summaries and operator-reviewed
+  session-memory derivation;
+- exact approval/denial/revocation consent history plus review-gated welfare,
+  harm, and care records;
 - durable goal/task graphs with dependency and lifecycle enforcement;
 - explicit, checkpointed Adaptive Neural Guardian examples;
 - persistent trainable `256 → 16 → 256` tied-weight neural autoencoder;
@@ -44,6 +52,9 @@ Version `0.3.0` contains a working, tested runtime:
 - isolated smoke, core, and security evaluation tiers;
 - hardened QEMU/KVM image builder and non-root systemd deployment contract.
 
+The v0.5.0 candidate passed 123/123 Python tests and 18/18 isolated security
+evaluation cases on 2026-07-29.
+
 The standard-library runtime has no mandatory Python package dependency.
 Specialist models declare optional NumPy, SciPy, scikit-learn, Statsmodels, and
 XGBoost requirements instead of fabricating outputs when unavailable.
@@ -59,6 +70,10 @@ restricted generic endpoint remain optional.
 No release claims parity with ChatGPT, Claude, or Claude Code until the same
 tasks are run and the comparative results are recorded. See
 `docs/EVALUATION.md`.
+
+Local does not automatically mean application-encrypted. Markdown vault files
+are private, inspectable UTF-8 documents protected by the host account and disk
+security; use full-disk encryption for sensitive material.
 
 ## Quick start
 
@@ -123,8 +138,17 @@ lumina ask "Explain the current project state."
 lumina chat
 lumina sessions
 lumina turns SESSION_ID
+lumina session-summary SESSION_ID
+lumina session-derive-memory SESSION_ID
 lumina memory "Project Lumina architecture"
+lumina memory-import notes.md --title "Project notes" --tag project-lumina
+lumina memory-sources
+lumina memory-verify SOURCE_ID
 lumina memory-review-queue
+lumina curiosity
+lumina emotion-signals
+lumina consent-history
+lumina care-records --include-candidates
 lumina events
 lumina approvals
 lumina goals
@@ -239,6 +263,64 @@ lumina memory-supersede MEMORY_ID "Corrected content"
 Corrections create a new record and retain a verifiable link to the
 superseded record. The web console exposes these controls in its
 **Continuity** view alongside goal readiness and Guardian checkpoint lineage.
+
+### Source-backed Markdown memory
+
+Operator-selected Markdown can become inspectable source material without
+silently becoming trusted memory:
+
+```bash
+lumina memory-import notes.md \
+  --title "Project notes" \
+  --tag project-lumina
+lumina memory-sources
+lumina memory-verify SOURCE_ID
+lumina memory-review-queue
+```
+
+Import is deterministic and model-free. The canonical Markdown file is stored
+under `LUMINA_HOME/memory-vault`; SQLite records its SHA-256, byte count,
+provenance, line-located fragments, local vectors, and fallible entity hints.
+Every fragment starts as a candidate. Missing, edited, or index-mismatched
+sources are excluded from recall and cannot be accepted.
+
+Identical content is deduplicated. Corrections preserve lineage but detach from
+the exact-source claim. Backup v2 includes every vault document and continues
+to inspect legacy backup v1 archives. See
+`docs/SOURCE_MEMORY_VAULT.md`.
+
+### Session consolidation, curiosity, and care
+
+Session consolidation is explicit and deterministic:
+
+```bash
+lumina session-summary SESSION_ID
+lumina session-derive-memory SESSION_ID
+```
+
+The summary records the exact source-turn count and a SHA-256 source hash. It
+does not call a model. Deriving memory creates an episodic **candidate** that
+stays out of normal recall until the operator accepts it.
+
+Only explicit unresolved-investigation language, or a question paired with an
+uncertain response, creates a curiosity item. Lexical emotion signals are
+bounded, source-linked, and labeled fallible and non-clinical. They can inform
+the next response but never grant action authority.
+
+Welfare, harm, and care records are operator-authored candidates:
+
+```bash
+lumina care-propose welfare "Check continuity strain" \
+  --details "Source-backed operator note." \
+  --severity low
+lumina care-review CARE_RECORD_ID accepted
+lumina care-resolve CARE_RECORD_ID
+```
+
+Candidate care records do not enter pre-state. Accepted unresolved welfare and
+harm records enter only as context—not diagnoses, instructions, or
+permissions. Exact tool approval, denial, and pre-execution revocation
+decisions are also retained in inspectable consent history.
 
 ## Lumina kernel and Sovereign VM
 
@@ -364,7 +446,7 @@ lumina eval --tier security
 
 The engineering state and exact evidence are recorded in
 `PROJECT_LEDGER.md`. The ranked source-to-code reconciliation is in
-`docs/GAP_AUDIT_0.3.md`.
+`docs/GAP_AUDIT_0.4.md`.
 
 ## Documents
 
@@ -373,7 +455,8 @@ The engineering state and exact evidence are recorded in
 - `docs/EVALUATION.md` — measurable release and comparison gates
 - `docs/RESEARCH_MODEL_MAP.md` — source-backed screenshot/CTM analysis
 - `docs/INVERTED_FRACTAL_BALL.md` — recovered canon, new math, and safeguards
-- `docs/GAP_AUDIT_0.3.md` — complete evidence boundary and ranked gap closure
+- `docs/GAP_AUDIT_0.4.md` — continuity stall diagnosis and bounded gap closure
+- `docs/GAP_AUDIT_0.3.md` — historical v0.3 evidence and gap checkpoint
 - `PROJECT_LEDGER.md` — provenance, decisions, verification, and blockers
 - `config/lumina-canon.json` — separated narrative/persona/software canon
 

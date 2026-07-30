@@ -55,6 +55,25 @@ _EMOTIONS = {
     "anxious": {"anxious", "worried", "afraid", "nervous", "scared"},
 }
 
+_UNRESOLVED_PATTERNS = (
+    re.compile(
+        r"\b(?:we|i)\s+(?:(?:need|want)\s+to|should)\s+"
+        r"(?:research|investigate|look into|find out|verify|check)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:open question|unresolved|future investigation|research later)\b",
+        re.IGNORECASE,
+    ),
+)
+
+_ASSISTANT_UNCERTAINTY = re.compile(
+    r"\b(?:I (?:do not|don't) know|not enough information|"
+    r"cannot determine|can't determine|need to verify|would need to check|"
+    r"not sure)\b",
+    re.IGNORECASE,
+)
+
 
 class StateBuilder:
     def __init__(
@@ -97,12 +116,32 @@ class StateBuilder:
                 if item.score >= 0.15
             ]
         profile = self.database.list_profile_facts(workspace_id)
+        curiosity = self.database.list_curiosity_items(
+            workspace_id,
+            statuses=("open", "researching"),
+            limit=8,
+        )
+        emotion_signals = self.database.list_emotion_signals(
+            workspace_id,
+            session_id=session_id,
+            limit=8,
+        )
+        care_context = self.database.list_care_records(
+            workspace_id,
+            record_types=("welfare", "harm"),
+            review_states=("accepted",),
+            unresolved_only=True,
+            limit=8,
+        )
         goals = self._goal_context(workspace_id)
         control = self.persona.resolve_control_phrase(user_input)
         anchor_context = self._anchor_context(
             memories,
             guardian_recalls,
             profile,
+            curiosity,
+            emotion_signals,
+            care_context,
         )
         fractal = (
             self.fractal_ball.process(user_input, anchor_context)
@@ -124,6 +163,9 @@ class StateBuilder:
             f"Relevant accepted memories: {len(memories)}.",
             f"Explicit Guardian examples recalled: {len(guardian_recalls)}.",
             f"Active profile facts: {len(profile)}.",
+            f"Open curiosity items: {len(curiosity)}.",
+            f"Recent lexical emotion signals: {len(emotion_signals)}.",
+            f"Accepted unresolved care/safety records: {len(care_context)}.",
             f"Open durable goals: {len(goals)}.",
         ]
         if control:
@@ -146,6 +188,9 @@ class StateBuilder:
             memories=memories,
             guardian_recalls=guardian_recalls,
             profile=profile,
+            curiosity=curiosity,
+            emotion_signals=emotion_signals,
+            care_context=care_context,
             goals=goals,
             control_action=control.action if control else None,
             deliberation=deliberation,
@@ -161,7 +206,7 @@ class StateBuilder:
     ) -> PostState:
         candidates = self._memory_candidates(user_input)
         emotion_label, intensity = self._emotion(user_input)
-        curiosity = user_input.strip() if user_input.strip().endswith("?") else None
+        curiosity = self._curiosity(user_input, assistant_text)
         return PostState(
             summary=(
                 f"Generated {len(assistant_text)} response characters; "
@@ -207,6 +252,9 @@ class StateBuilder:
         memories,
         guardian_recalls: list[dict[str, Any]],
         profile: list[dict[str, Any]],
+        curiosity: list[dict[str, Any]],
+        emotion_signals: list[dict[str, Any]],
+        care_context: list[dict[str, Any]],
     ) -> str:
         """Build a bounded, source-derived CenterAnchor snapshot."""
 
@@ -219,7 +267,31 @@ class StateBuilder:
             str(item.get("value", ""))
             for item in profile[:12]
         )
+        parts.extend(
+            str(item.get("question", ""))
+            for item in curiosity[:8]
+        )
+        parts.extend(
+            str(item.get("description", ""))
+            for item in emotion_signals[:8]
+        )
+        parts.extend(
+            f"{item.get('title', '')}: {item.get('details', '')}"
+            for item in care_context[:8]
+        )
         return "\n".join(part for part in parts if part)[:12_000]
+
+    @staticmethod
+    def _curiosity(user_input: str, assistant_text: str) -> str | None:
+        normalized = re.sub(r"\s+", " ", user_input).strip()
+        explicit = any(pattern.search(normalized) for pattern in _UNRESOLVED_PATTERNS)
+        unresolved_answer = (
+            normalized.endswith("?")
+            and bool(_ASSISTANT_UNCERTAINTY.search(assistant_text))
+        )
+        if not explicit and not unresolved_answer:
+            return None
+        return normalized[:4_000]
 
     def _goal_context(self, workspace_id: str) -> list[dict[str, Any]]:
         if self.planning is None:

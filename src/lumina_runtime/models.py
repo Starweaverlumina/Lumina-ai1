@@ -72,6 +72,10 @@ class MemoryHit:
     source_turn_id: str | None
     score: float
     tags: list[str] = field(default_factory=list)
+    entities: list[str] = field(default_factory=list)
+    source_document_id: str | None = None
+    source_locator: dict[str, Any] = field(default_factory=dict)
+    content_sha256: str = ""
 
 
 @dataclass(slots=True)
@@ -121,6 +125,9 @@ class PreState:
     memories: list[MemoryHit]
     guardian_recalls: list[dict[str, Any]]
     profile: list[dict[str, Any]]
+    curiosity: list[dict[str, Any]]
+    emotion_signals: list[dict[str, Any]]
+    care_context: list[dict[str, Any]]
     goals: list[dict[str, Any]]
     control_action: str | None
     deliberation: DeliberationTrace | None

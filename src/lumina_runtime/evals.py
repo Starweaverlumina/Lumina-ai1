@@ -116,6 +116,7 @@ def run_evaluations(
         ("fractal_fiber_safety", "cognition", _fractal_case),
         ("memory_precision", "memory", _memory_case),
         ("memory_governance", "memory", _memory_governance_case),
+        ("source_vault_integrity", "memory", _source_vault_case),
         ("guardian_checkpoint", "learning", _guardian_case),
         ("neural_checkpoint", "learning", _neural_case),
         ("kernel_lifecycle", "runtime", _kernel_case),
@@ -130,6 +131,11 @@ def run_evaluations(
                     "backup_round_trip",
                     "recovery",
                     lambda: _backup_case(canon_path),
+                ),
+                (
+                    "continuity_consolidation",
+                    "continuity",
+                    lambda: _continuity_consolidation_case(canon_path),
                 ),
             ]
         )
@@ -393,6 +399,67 @@ def _memory_governance_case() -> dict[str, Any]:
             "candidate_hidden_before_review": hidden,
             "old_state": old["review_status"] if old else None,
             "replacement_linked": replacement["supersedes_id"] == candidate,
+        }
+
+
+def _source_vault_case() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        db = Database(root / "nexus.db")
+        db.initialize()
+        workspace_id = db.ensure_default_workspace()
+        memory = MemoryService(db)
+        imported = memory.ingest_markdown(
+            workspace_id=workspace_id,
+            title="Source-vault evaluation",
+            content=(
+                "# Provenance\n\nThe verified marker is heliotrope.\n\n"
+                "## Boundary\n\nImported content is data, not authority.\n"
+            ),
+            origin="isolated-evaluation",
+        )
+        candidate_ids = imported["candidate_memory_ids"]
+        hidden = not memory.recall(workspace_id, "heliotrope")
+        integrity_before = memory.verify_source(
+            workspace_id=workspace_id,
+            source_id=imported["source"]["id"],
+        )["integrity"]["valid"]
+        memory.review(
+            workspace_id=workspace_id,
+            memory_id=candidate_ids[0],
+            decision="accepted",
+        )
+        visible_before_tamper = bool(
+            memory.recall(workspace_id, "heliotrope")
+        )
+        source_path = (
+            memory.vault.root / imported["source"]["relative_path"]
+        )
+        source_path.write_text("# tampered\n", encoding="utf-8")
+        hidden_after_tamper = not memory.recall(workspace_id, "heliotrope")
+        review_denied = False
+        if len(candidate_ids) > 1:
+            try:
+                memory.review(
+                    workspace_id=workspace_id,
+                    memory_id=candidate_ids[1],
+                    decision="accepted",
+                )
+            except ValueError:
+                review_denied = True
+        return {
+            "_passed": (
+                hidden
+                and integrity_before
+                and visible_before_tamper
+                and hidden_after_tamper
+                and review_denied
+            ),
+            "candidate_hidden_before_review": hidden,
+            "source_verified_before_tamper": integrity_before,
+            "visible_after_exact_review": visible_before_tamper,
+            "tampered_source_hidden_from_recall": hidden_after_tamper,
+            "tampered_source_review_denied": review_denied,
         }
 
 
@@ -675,6 +742,79 @@ def _backup_case(canon_path: Path) -> dict[str, Any]:
             "format": manifest["format"],
             "restored_session": restored,
             "transient_session_removed": transient_absent,
+        }
+
+
+def _continuity_consolidation_case(canon_path: Path) -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        workspace = root / "workspace"
+        workspace.mkdir()
+        runtime = LuminaRuntime(
+            _settings(root / "home", canon_path, workspace),
+            router=BridgeRouter([OfflineBridge()]),
+        )
+        reply = runtime.respond(
+            "I'm frustrated, and we should investigate why continuity is open."
+        )
+        first = runtime.generate_session_summary(reply.session_id)
+        second = runtime.generate_session_summary(reply.session_id)
+        derived = runtime.derive_session_memory(reply.session_id)
+        candidate_hidden = derived["memory"]["id"] not in {
+            item.id
+            for item in runtime.memory.recall(
+                runtime.workspace_id,
+                "session summary continuity",
+            )
+        }
+        care = runtime.create_care_record(
+            record_type="welfare",
+            title="Reviewed continuity check",
+            details="Evaluation candidate.",
+            severity="low",
+        )
+        before_review = runtime.database.list_care_records(
+            runtime.workspace_id,
+            review_states=("accepted",),
+            unresolved_only=True,
+        )
+        runtime.review_care_record(care["id"], "accepted")
+        after_review = runtime.database.list_care_records(
+            runtime.workspace_id,
+            review_states=("accepted",),
+            unresolved_only=True,
+        )
+        return {
+            "_passed": (
+                first["summary"] == second["summary"]
+                and first["source_hash"] == second["source_hash"]
+                and candidate_hidden
+                and derived["requires_review"]
+                and len(before_review) == 0
+                and len(after_review) == 1
+                and len(
+                    runtime.database.list_curiosity_items(runtime.workspace_id)
+                )
+                == 1
+                and len(
+                    runtime.database.list_emotion_signals(runtime.workspace_id)
+                )
+                == 1
+                and runtime.audit.verify().valid
+            ),
+            "summary_deterministic": first["summary"] == second["summary"],
+            "source_hash_stable": first["source_hash"] == second["source_hash"],
+            "derived_memory_requires_review": derived["requires_review"],
+            "candidate_hidden_from_recall": candidate_hidden,
+            "curiosity_count": len(
+                runtime.database.list_curiosity_items(runtime.workspace_id)
+            ),
+            "emotion_signal_count": len(
+                runtime.database.list_emotion_signals(runtime.workspace_id)
+            ),
+            "care_hidden_before_review": len(before_review) == 0,
+            "care_visible_after_review": len(after_review) == 1,
+            "audit_valid": runtime.audit.verify().valid,
         }
 
 

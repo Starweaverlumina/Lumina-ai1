@@ -12,6 +12,7 @@ from typing import Any
 from .backup import create_backup, export_workspace_json, inspect_backup, restore_backup
 from .config import Settings, load_env_file
 from .diagnostics import run_doctor
+from .memory_vault import MAX_DOCUMENT_BYTES
 from .runtime import LuminaRuntime
 
 
@@ -129,9 +130,45 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("active", "paused", "completed", "deactivated"),
     )
 
+    session_summary = subparsers.add_parser(
+        "session-summary",
+        help="Generate a deterministic source-backed session summary",
+    )
+    session_summary.add_argument("session")
+    session_summary.add_argument("--actor", default="christopher-local")
+
+    session_memory = subparsers.add_parser(
+        "session-derive-memory",
+        help="Create a review-gated episodic memory from a session",
+    )
+    session_memory.add_argument("session")
+    session_memory.add_argument("--actor", default="christopher-local")
+
     memory = subparsers.add_parser("memory", help="Search accepted Nexus memory")
     memory.add_argument("query")
     memory.add_argument("--limit", type=int, default=8)
+
+    memory_import = subparsers.add_parser(
+        "memory-import",
+        help="Import one Markdown document as review-gated memory candidates",
+    )
+    memory_import.add_argument("file")
+    memory_import.add_argument("--title")
+    memory_import.add_argument("--tag", action="append", default=[])
+    memory_import.add_argument("--actor", default="christopher-local")
+
+    memory_sources = subparsers.add_parser(
+        "memory-sources",
+        help="List content-hashed Markdown sources in the Nexus vault",
+    )
+    memory_sources.add_argument("--limit", type=int, default=100)
+
+    memory_verify = subparsers.add_parser(
+        "memory-verify",
+        help="Verify one Markdown source against its recorded SHA-256",
+    )
+    memory_verify.add_argument("source")
+    memory_verify.add_argument("--actor", default="christopher-local")
 
     memory_queue = subparsers.add_parser(
         "memory-review-queue",
@@ -160,6 +197,80 @@ def build_parser() -> argparse.ArgumentParser:
     memory_supersede.add_argument("--tag", action="append")
     memory_supersede.add_argument("--requires-review", action="store_true")
     memory_supersede.add_argument("--actor", default="christopher-local")
+
+    curiosity = subparsers.add_parser(
+        "curiosity",
+        help="List unresolved curiosity items",
+    )
+    curiosity.add_argument("--all", action="store_true")
+    curiosity.add_argument("--session")
+    curiosity.add_argument("--limit", type=int, default=100)
+
+    curiosity_status = subparsers.add_parser(
+        "curiosity-status",
+        help="Update one curiosity item's explicit lifecycle state",
+    )
+    curiosity_status.add_argument("item")
+    curiosity_status.add_argument(
+        "status",
+        choices=("open", "researching", "answered", "archived"),
+    )
+    curiosity_status.add_argument("--answer", default="")
+    curiosity_status.add_argument("--actor", default="christopher-local")
+
+    emotion_signals = subparsers.add_parser(
+        "emotion-signals",
+        help="List bounded lexical tone signals",
+    )
+    emotion_signals.add_argument("--session")
+    emotion_signals.add_argument("--limit", type=int, default=100)
+
+    consent_history = subparsers.add_parser(
+        "consent-history",
+        help="List persisted exact approval and denial decisions",
+    )
+    consent_history.add_argument("--limit", type=int, default=100)
+
+    care_records = subparsers.add_parser(
+        "care-records",
+        help="List welfare, harm, and care records",
+    )
+    care_records.add_argument("--include-candidates", action="store_true")
+    care_records.add_argument("--include-resolved", action="store_true")
+    care_records.add_argument("--limit", type=int, default=100)
+
+    care_propose = subparsers.add_parser(
+        "care-propose",
+        help="Propose a review-gated welfare, harm, or care record",
+    )
+    care_propose.add_argument("record_type", choices=("welfare", "harm", "care"))
+    care_propose.add_argument("title")
+    care_propose.add_argument("--details", default="")
+    care_propose.add_argument(
+        "--severity",
+        choices=("info", "low", "medium", "high", "critical"),
+        default="info",
+    )
+    care_propose.add_argument("--impact", type=float, default=0.0)
+    care_propose.add_argument("--session")
+    care_propose.add_argument("--source-turn")
+    care_propose.add_argument("--actor", default="christopher-local")
+
+    care_review = subparsers.add_parser(
+        "care-review",
+        help="Accept or reject one exact care record candidate",
+    )
+    care_review.add_argument("record")
+    care_review.add_argument("decision", choices=("accepted", "rejected"))
+    care_review.add_argument("--actor", default="christopher-local")
+
+    care_resolve = subparsers.add_parser(
+        "care-resolve",
+        help="Resolve or reopen one accepted care record",
+    )
+    care_resolve.add_argument("record")
+    care_resolve.add_argument("--reopen", action="store_true")
+    care_resolve.add_argument("--actor", default="christopher-local")
 
     events = subparsers.add_parser("events", help="List runtime events")
     events.add_argument("--session")
@@ -342,6 +453,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Required: confirms replacement of current runtime state",
     )
+    restore.add_argument(
+        "--allow-unverified-source-vault",
+        action="store_true",
+        help="Forensic recovery only: permit a backup marked with vault mismatch",
+    )
 
     export = subparsers.add_parser("export", help="Create readable JSON export")
     export.add_argument("output", type=Path)
@@ -482,6 +598,20 @@ def main(argv: list[str] | None = None) -> int:
             _print_json(runtime.database.list_turns(args.session, args.limit))
         elif args.command == "session-status":
             _print_json(runtime.set_session_status(args.session, args.status))
+        elif args.command == "session-summary":
+            _print_json(
+                runtime.generate_session_summary(
+                    args.session,
+                    actor=args.actor,
+                )
+            )
+        elif args.command == "session-derive-memory":
+            _print_json(
+                runtime.derive_session_memory(
+                    args.session,
+                    actor=args.actor,
+                )
+            )
         elif args.command == "memory":
             _print_json(
                 [
@@ -492,6 +622,33 @@ def main(argv: list[str] | None = None) -> int:
                         limit=args.limit,
                     )
                 ]
+            )
+        elif args.command == "memory-import":
+            source = Path(args.file).expanduser().resolve()
+            if not source.is_file():
+                raise FileNotFoundError(f"Markdown file not found: {source}")
+            if source.stat().st_size > MAX_DOCUMENT_BYTES:
+                raise ValueError(
+                    f"Markdown file exceeds {MAX_DOCUMENT_BYTES} bytes"
+                )
+            content = source.read_text(encoding="utf-8")
+            _print_json(
+                runtime.import_memory_markdown(
+                    title=args.title or source.stem,
+                    content=content,
+                    origin=f"local-file:{source}",
+                    tags=args.tag,
+                    actor=args.actor,
+                )
+            )
+        elif args.command == "memory-sources":
+            _print_json(runtime.list_memory_sources(limit=args.limit))
+        elif args.command == "memory-verify":
+            _print_json(
+                runtime.verify_memory_source(
+                    args.source,
+                    actor=args.actor,
+                )
             )
         elif args.command == "memory-review-queue":
             _print_json(
@@ -519,6 +676,87 @@ def main(argv: list[str] | None = None) -> int:
                     salience=args.salience,
                     tags=args.tag,
                     requires_review=args.requires_review,
+                    actor=args.actor,
+                )
+            )
+        elif args.command == "curiosity":
+            statuses = (
+                ("open", "researching", "answered", "archived")
+                if args.all
+                else ("open", "researching")
+            )
+            _print_json(
+                runtime.database.list_curiosity_items(
+                    runtime.workspace_id,
+                    statuses=statuses,
+                    session_id=args.session,
+                    limit=args.limit,
+                )
+            )
+        elif args.command == "curiosity-status":
+            _print_json(
+                runtime.set_curiosity_status(
+                    args.item,
+                    args.status,
+                    answer_summary=args.answer,
+                    actor=args.actor,
+                )
+            )
+        elif args.command == "emotion-signals":
+            _print_json(
+                runtime.database.list_emotion_signals(
+                    runtime.workspace_id,
+                    session_id=args.session,
+                    limit=args.limit,
+                )
+            )
+        elif args.command == "consent-history":
+            _print_json(
+                runtime.database.list_consent_records(
+                    runtime.workspace_id,
+                    limit=args.limit,
+                )
+            )
+        elif args.command == "care-records":
+            states = (
+                ("candidate", "accepted", "rejected")
+                if args.include_candidates
+                else ("accepted",)
+            )
+            _print_json(
+                runtime.database.list_care_records(
+                    runtime.workspace_id,
+                    review_states=states,
+                    unresolved_only=not args.include_resolved,
+                    limit=args.limit,
+                )
+            )
+        elif args.command == "care-propose":
+            _print_json(
+                runtime.create_care_record(
+                    record_type=args.record_type,
+                    title=args.title,
+                    details=args.details,
+                    severity=args.severity,
+                    impact_score=args.impact,
+                    session_id=args.session,
+                    source_turn_id=args.source_turn,
+                    actor=args.actor,
+                )
+            )
+        elif args.command == "care-review":
+            _print_json(
+                runtime.review_care_record(
+                    args.record,
+                    args.decision,
+                    actor=args.actor,
+                )
+            )
+        elif args.command == "care-resolve":
+            _print_json(
+                runtime.resolve_care_record(
+                    args.record,
+                    resolved=not args.reopen,
                     actor=args.actor,
                 )
             )
@@ -718,7 +956,15 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(
                     "restore requires --confirm-restore; a safety backup is created first"
                 )
-            _print_json(restore_backup(runtime.settings, args.archive))
+            _print_json(
+                restore_backup(
+                    runtime.settings,
+                    args.archive,
+                    allow_unverified_source_vault=(
+                        args.allow_unverified_source_vault
+                    ),
+                )
+            )
         elif args.command == "export":
             _print_json(export_workspace_json(runtime, args.output))
         elif args.command == "serve":

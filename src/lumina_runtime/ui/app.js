@@ -85,7 +85,9 @@ async function loadStatus() {
     $("#approval-badge").textContent = count;
     $("#approval-badge").classList.toggle("hidden", count === 0);
     const continuityCount = (state.status.planning?.open_goal_count || 0)
-      + (state.status.memory_review_count || 0);
+      + (state.status.memory_review_count || 0)
+      + (state.status.continuity_signals?.open_curiosity_count || 0)
+      + (state.status.continuity_signals?.unresolved_care_count || 0);
     $("#continuity-badge").textContent = continuityCount;
     $("#continuity-badge").classList.toggle("hidden", continuityCount === 0);
   } catch (error) {
@@ -186,6 +188,42 @@ async function createSession() {
   } catch (error) { toast(error.message, true); }
 }
 
+async function summarizeSession(deriveMemory = false) {
+  if (!state.sessionId) {
+    toast("Select or start a thread first", true);
+    return;
+  }
+  const action = deriveMemory ? "derive reviewed memory from" : "summarize";
+  const confirmed = await confirmExact(
+    `${deriveMemory ? "Derive memory" : "Summarize thread"}`,
+    JSON.stringify({
+      session_id: state.sessionId,
+      action,
+      model_generation: false,
+      automatic_memory_acceptance: false,
+    }, null, 2),
+  );
+  if (!confirmed) return;
+  try {
+    const endpoint = deriveMemory
+      ? "/api/session/derive-memory"
+      : "/api/session/summary";
+    const result = await api(endpoint, {
+      method: "POST",
+      body: JSON.stringify({ session_id: state.sessionId }),
+    });
+    if (deriveMemory) {
+      toast(result.created
+        ? "Session memory added to the review queue"
+        : "Matching session memory already exists");
+      await loadContinuity();
+    } else {
+      toast(`Summary generated from ${result.source_turn_count} source turn(s)`);
+    }
+    await Promise.all([loadSessions(), loadStatus()]);
+  } catch (error) { toast(error.message, true); }
+}
+
 async function searchMemory(query) {
   const container = $("#memory-results");
   container.innerHTML = '<div class="empty-state">Searching accepted memory…</div>';
@@ -279,18 +317,34 @@ function confirmExact(title, body) {
 async function loadContinuity() {
   const goalList = $("#goal-list");
   const memoryList = $("#memory-review-list");
+  const sourceList = $("#memory-source-list");
   const checkpointList = $("#checkpoint-list");
+  const curiosityList = $("#curiosity-list");
+  const careList = $("#care-list");
+  const emotionList = $("#emotion-list");
+  const consentList = $("#consent-list");
   goalList.innerHTML = '<div class="empty-state">Loading durable goals…</div>';
   memoryList.innerHTML = '<div class="empty-state">Loading review queue…</div>';
+  sourceList.innerHTML = '<div class="empty-state">Loading source vault…</div>';
   checkpointList.innerHTML = '<div class="empty-state">Loading neural lineage…</div>';
+  curiosityList.innerHTML = '<div class="empty-state">Loading unresolved questions…</div>';
+  careList.innerHTML = '<div class="empty-state">Loading care records…</div>';
+  emotionList.innerHTML = '<div class="empty-state">Loading tone signals…</div>';
+  consentList.innerHTML = '<div class="empty-state">Loading consent history…</div>';
   try {
-    const [goals, memories, checkpoints] = await Promise.all([
+    const [goals, memories, sources, checkpoints, curiosities, emotions, consents, careRecords] = await Promise.all([
       api("/api/goals?limit=100"),
       api("/api/memory-review?limit=100"),
+      api("/api/memory-sources?limit=100"),
       api("/api/guardian/checkpoints?namespace=project-lumina&limit=100"),
+      api("/api/curiosity?limit=100"),
+      api("/api/emotion-signals?limit=100"),
+      api("/api/consent?limit=100"),
+      api("/api/care-records?limit=100"),
     ]);
     $("#goal-summary").textContent = `${goals.length} recorded`;
     $("#memory-review-summary").textContent = `${memories.length} awaiting review`;
+    $("#memory-source-summary").textContent = `${sources.length} content-hashed`;
     goalList.innerHTML = goals.length ? goals.map((goal) => `
       <article class="continuity-card" data-goal="${escapeHtml(goal.id)}">
         <div class="approval-top">
@@ -328,12 +382,25 @@ async function loadContinuity() {
         <p class="eyebrow">${escapeHtml(memory.kind)} · confidence ${Math.round(memory.confidence * 100)}%</p>
         <h4>${escapeHtml(memory.title)}</h4>
         <p>${escapeHtml(memory.content)}</p>
+        ${memory.source_document_id ? `<code>source ${escapeHtml(memory.source_document_id)} · lines ${escapeHtml(memory.source_locator.start_line)}–${escapeHtml(memory.source_locator.end_line)}</code>` : ""}
         <div class="approval-actions">
           <button class="secondary danger memory-review-action" data-decision="rejected" type="button">Reject</button>
           <button class="primary memory-review-action" data-decision="accepted" type="button">Accept</button>
         </div>
       </article>
     `).join("") : '<div class="empty-state">No memory candidates await review.</div>';
+
+    sourceList.innerHTML = sources.length ? sources.map((source) => `
+      <article class="continuity-card" data-source="${escapeHtml(source.id)}">
+        <p class="eyebrow">${escapeHtml(source.state)} · ${source.byte_count} bytes</p>
+        <h4>${escapeHtml(source.title)}</h4>
+        <p>${escapeHtml(source.relative_path)}</p>
+        <code>sha256 ${escapeHtml(source.sha256)}</code>
+        <div class="approval-actions">
+          <button class="secondary source-verify-action" type="button">Verify integrity</button>
+        </div>
+      </article>
+    `).join("") : '<div class="empty-state">No Markdown sources have been imported.</div>';
 
     checkpointList.innerHTML = checkpoints.length ? checkpoints.map((item) => `
       <div class="status-row">
@@ -342,6 +409,52 @@ async function loadContinuity() {
         <small>${item.valid ? "hash verified" : "invalid"} · ${escapeHtml(item.created_at)}</small>
       </div>
     `).join("") : '<div class="empty-state">No Guardian checkpoint exists until an interaction is explicitly learned.</div>';
+
+    const openCuriosity = curiosities.filter((item) => ["open", "researching"].includes(item.status));
+    $("#curiosity-summary").textContent = `${openCuriosity.length} unresolved`;
+    curiosityList.innerHTML = openCuriosity.length ? openCuriosity.map((item) => `
+      <article class="continuity-card" data-curiosity="${escapeHtml(item.id)}">
+        <p class="eyebrow">${escapeHtml(item.status)} · no action authority</p>
+        <h4>${escapeHtml(item.question)}</h4>
+        ${item.rationale ? `<p>${escapeHtml(item.rationale)}</p>` : ""}
+        <div class="approval-actions">
+          ${item.status === "open" ? '<button class="secondary curiosity-action" data-status="researching" type="button">Researching</button>' : ""}
+          <button class="secondary curiosity-action" data-status="archived" type="button">Archive</button>
+          <button class="primary curiosity-action" data-status="answered" type="button">Answer</button>
+        </div>
+      </article>
+    `).join("") : '<div class="empty-state">No explicit unresolved questions are open.</div>';
+
+    const pendingCare = careRecords.filter((item) => item.review_status === "candidate");
+    const unresolvedCare = careRecords.filter((item) => item.review_status === "accepted" && !item.resolved);
+    $("#care-summary").textContent = `${pendingCare.length} review · ${unresolvedCare.length} unresolved`;
+    careList.innerHTML = careRecords.length ? careRecords.map((item) => `
+      <article class="continuity-card" data-care="${escapeHtml(item.id)}">
+        <p class="eyebrow">${escapeHtml(item.record_type)} · ${escapeHtml(item.severity)} · ${escapeHtml(item.review_status)}${item.resolved ? " · resolved" : ""}</p>
+        <h4>${escapeHtml(item.title)}</h4>
+        ${item.details ? `<p>${escapeHtml(item.details)}</p>` : ""}
+        <div class="approval-actions">
+          ${item.review_status === "candidate" ? '<button class="secondary danger care-review-action" data-decision="rejected" type="button">Reject</button><button class="primary care-review-action" data-decision="accepted" type="button">Accept</button>' : ""}
+          ${item.review_status === "accepted" ? `<button class="secondary care-resolve-action" data-resolved="${item.resolved ? "false" : "true"}" type="button">${item.resolved ? "Reopen" : "Resolve"}</button>` : ""}
+        </div>
+      </article>
+    `).join("") : '<div class="empty-state">No operator-authored care or safety records.</div>';
+
+    emotionList.innerHTML = emotions.length ? emotions.slice(0, 12).map((item) => `
+      <div class="status-row">
+        <i class=""></i>
+        <strong>${escapeHtml(item.label)} · ${Math.round(item.intensity * 100)}%</strong>
+        <small>${escapeHtml(item.detected_at)}</small>
+      </div>
+    `).join("") : '<div class="empty-state">No strong lexical tone signal has been recorded.</div>';
+
+    consentList.innerHTML = consents.length ? consents.slice(0, 12).map((item) => `
+      <div class="status-row">
+        <i class="${item.decision === "allow" ? "ready" : "warn"}"></i>
+        <strong>${escapeHtml(item.decision)} · ${escapeHtml(item.category)}</strong>
+        <small>${escapeHtml(item.created_at)}</small>
+      </div>
+    `).join("") : '<div class="empty-state">No exact approval decision has been recorded.</div>';
 
     $$(".goal-action").forEach((button) => {
       button.addEventListener("click", () => {
@@ -362,13 +475,46 @@ async function loadContinuity() {
         reviewMemory(memoryId, button.dataset.decision);
       });
     });
-    const continuityCount = goals.filter((goal) => ["proposed", "active", "paused"].includes(goal.status)).length + memories.length;
+    $$(".source-verify-action").forEach((button) => {
+      button.addEventListener("click", () => {
+        const sourceId = button.closest("[data-source]").dataset.source;
+        verifyMemorySource(sourceId);
+      });
+    });
+    $$(".curiosity-action").forEach((button) => {
+      button.addEventListener("click", () => {
+        const curiosityId = button.closest("[data-curiosity]").dataset.curiosity;
+        changeCuriosityStatus(curiosityId, button.dataset.status);
+      });
+    });
+    $$(".care-review-action").forEach((button) => {
+      button.addEventListener("click", () => {
+        const careId = button.closest("[data-care]").dataset.care;
+        reviewCareRecord(careId, button.dataset.decision);
+      });
+    });
+    $$(".care-resolve-action").forEach((button) => {
+      button.addEventListener("click", () => {
+        const careId = button.closest("[data-care]").dataset.care;
+        resolveCareRecord(careId, button.dataset.resolved === "true");
+      });
+    });
+    const continuityCount = goals.filter((goal) => ["proposed", "active", "paused"].includes(goal.status)).length
+      + memories.length
+      + openCuriosity.length
+      + pendingCare.length
+      + unresolvedCare.length;
     $("#continuity-badge").textContent = continuityCount;
     $("#continuity-badge").classList.toggle("hidden", continuityCount === 0);
   } catch (error) {
     goalList.innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
     memoryList.innerHTML = '<div class="empty-state">Unavailable.</div>';
+    sourceList.innerHTML = '<div class="empty-state">Unavailable.</div>';
     checkpointList.innerHTML = '<div class="empty-state">Unavailable.</div>';
+    curiosityList.innerHTML = '<div class="empty-state">Unavailable.</div>';
+    careList.innerHTML = '<div class="empty-state">Unavailable.</div>';
+    emotionList.innerHTML = '<div class="empty-state">Unavailable.</div>';
+    consentList.innerHTML = '<div class="empty-state">Unavailable.</div>';
   }
 }
 
@@ -437,6 +583,88 @@ async function reviewMemory(memoryId, decision) {
   } catch (error) { toast(error.message, true); }
 }
 
+async function verifyMemorySource(sourceId) {
+  try {
+    const result = await api("/api/memory/verify", {
+      method: "POST",
+      body: JSON.stringify({ source_id: sourceId }),
+    });
+    const integrity = result.integrity;
+    toast(
+      integrity.valid
+        ? `Source verified: ${integrity.indexed_fragments} fragment(s)`
+        : `Source failed verification: ${integrity.status}`,
+      !integrity.valid,
+    );
+    await loadContinuity();
+  } catch (error) { toast(error.message, true); }
+}
+
+async function changeCuriosityStatus(curiosityId, status) {
+  const answerSummary = status === "answered"
+    ? (window.prompt("Source-backed answer summary (optional):") || "")
+    : "";
+  const confirmed = await confirmExact(
+    `Set curiosity ${status}`,
+    JSON.stringify({
+      curiosity_id: curiosityId,
+      status,
+      answer_summary: answerSummary,
+      action_authority: false,
+    }, null, 2),
+  );
+  if (!confirmed) return;
+  try {
+    await api("/api/curiosity/status", {
+      method: "POST",
+      body: JSON.stringify({
+        curiosity_id: curiosityId,
+        status,
+        answer_summary: answerSummary,
+      }),
+    });
+    toast(`Curiosity item is now ${status}`);
+    await Promise.all([loadContinuity(), loadStatus()]);
+  } catch (error) { toast(error.message, true); }
+}
+
+async function reviewCareRecord(careRecordId, decision) {
+  const confirmed = await confirmExact(
+    `${decision === "accepted" ? "Accept" : "Reject"} care record`,
+    JSON.stringify({
+      care_record_id: careRecordId,
+      decision,
+      automatic_diagnosis: false,
+      action_authority: false,
+    }, null, 2),
+  );
+  if (!confirmed) return;
+  try {
+    await api("/api/care/review", {
+      method: "POST",
+      body: JSON.stringify({ care_record_id: careRecordId, decision }),
+    });
+    toast(`Care record ${decision}`);
+    await Promise.all([loadContinuity(), loadStatus()]);
+  } catch (error) { toast(error.message, true); }
+}
+
+async function resolveCareRecord(careRecordId, resolved) {
+  const confirmed = await confirmExact(
+    `${resolved ? "Resolve" : "Reopen"} care record`,
+    JSON.stringify({ care_record_id: careRecordId, resolved }, null, 2),
+  );
+  if (!confirmed) return;
+  try {
+    await api("/api/care/resolve", {
+      method: "POST",
+      body: JSON.stringify({ care_record_id: careRecordId, resolved }),
+    });
+    toast(`Care record ${resolved ? "resolved" : "reopened"}`);
+    await Promise.all([loadContinuity(), loadStatus()]);
+  } catch (error) { toast(error.message, true); }
+}
+
 async function loadSystems() {
   try {
     const [status, doctor, audit] = await Promise.all([
@@ -448,6 +676,7 @@ async function loadSystems() {
       ["Sessions", status.stats.sessions || 0, "Persistent threads"],
       ["Turns", status.stats.turns || 0, "Stored exchanges"],
       ["Memories", status.stats.memories || 0, "Nexus records"],
+      ["Sources", status.stats.memory_sources || 0, "Verified Markdown documents"],
       ["Goals", status.stats.goals || 0, "Manual continuity plans"],
       ["Guardian", status.guardian.interaction_count || 0, "Explicit examples"],
     ];
@@ -501,6 +730,8 @@ $("#message").addEventListener("keydown", (event) => {
 
 $$(".nav-item").forEach((item) => item.addEventListener("click", () => setView(item.dataset.view)));
 $("#new-session").addEventListener("click", createSession);
+$("#summarize-session").addEventListener("click", () => summarizeSession(false));
+$("#derive-session-memory").addEventListener("click", () => summarizeSession(true));
 $("#refresh-sessions").addEventListener("click", loadSessions);
 $("#refresh-approvals").addEventListener("click", loadApprovals);
 $("#refresh-continuity").addEventListener("click", loadContinuity);
@@ -532,6 +763,73 @@ $("#goal-form").addEventListener("submit", async (event) => {
     });
     event.target.reset();
     toast("Durable goal proposed; no task was executed");
+    await Promise.all([loadContinuity(), loadStatus()]);
+  } catch (error) { toast(error.message, true); }
+});
+$("#memory-source-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const title = $("#memory-source-title").value.trim();
+  const content = $("#memory-source-content").value.trim();
+  if (!title || !content) return;
+  const tags = $("#memory-source-tags").value
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+  const confirmed = await confirmExact(
+    "Import Markdown source",
+    JSON.stringify({
+      title,
+      utf8_characters: content.length,
+      tags,
+      memory_state: "candidate",
+      automatic_acceptance: false,
+    }, null, 2),
+  );
+  if (!confirmed) return;
+  try {
+    const result = await api("/api/memory/import", {
+      method: "POST",
+      body: JSON.stringify({
+        title,
+        content,
+        tags,
+        origin: "web-console-inline",
+      }),
+    });
+    event.target.reset();
+    toast(
+      `${result.fragment_count} source fragment(s) added to the review queue`,
+    );
+    await Promise.all([loadContinuity(), loadStatus()]);
+  } catch (error) { toast(error.message, true); }
+});
+$("#care-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const payload = {
+    record_type: $("#care-type").value,
+    severity: $("#care-severity").value,
+    title: $("#care-title").value.trim(),
+    details: $("#care-details").value.trim(),
+    impact_score: 0,
+    session_id: state.sessionId,
+  };
+  if (!payload.title) return;
+  const confirmed = await confirmExact(
+    "Propose care record",
+    JSON.stringify({
+      ...payload,
+      review_status: "candidate",
+      automatic_diagnosis: false,
+    }, null, 2),
+  );
+  if (!confirmed) return;
+  try {
+    await api("/api/care-records", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    event.target.reset();
+    toast("Care record added to the review queue");
     await Promise.all([loadContinuity(), loadStatus()]);
   } catch (error) { toast(error.message, true); }
 });

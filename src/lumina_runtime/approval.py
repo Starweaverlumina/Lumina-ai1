@@ -184,6 +184,21 @@ class ApprovalService:
             )
             if cursor.rowcount != 1:
                 raise ApprovalError("proposal changed before approval")
+            self.database.add_consent_record(
+                workspace_id=proposal.workspace_id,
+                session_id=proposal.session_id,
+                category=f"tool:{proposal.tool_name}",
+                decision="allow",
+                scope={
+                    "proposal_id": proposal.id,
+                    "request": proposal.request,
+                    "decider": decider,
+                    "single_use": True,
+                },
+                request_hash=proposal.request_hash,
+                expires_at=proposal.expires_at,
+                _connection=connection,
+            )
         self.audit.append(
             event_type="approval_granted",
             actor=decider,
@@ -201,6 +216,7 @@ class ApprovalService:
         proposal = self.get(proposal_id)
         if proposal.status not in {"pending", "approved"}:
             raise ApprovalError(f"cannot deny proposal in state {proposal.status}")
+        consent_decision = "revoke" if proposal.status == "approved" else "deny"
         with self.database.transaction() as connection:
             cursor = connection.execute(
                 """
@@ -212,6 +228,22 @@ class ApprovalService:
             )
             if cursor.rowcount != 1:
                 raise ApprovalError("proposal changed before denial")
+            self.database.add_consent_record(
+                workspace_id=proposal.workspace_id,
+                session_id=proposal.session_id,
+                category=f"tool:{proposal.tool_name}",
+                decision=consent_decision,
+                scope={
+                    "proposal_id": proposal.id,
+                    "request": proposal.request,
+                    "decider": decider,
+                    "reason": reason[:1_000],
+                    "single_use": True,
+                },
+                request_hash=proposal.request_hash,
+                expires_at=proposal.expires_at,
+                _connection=connection,
+            )
         self.audit.append(
             event_type="approval_denied",
             actor=decider,

@@ -392,7 +392,17 @@ main {
 
 .composer textarea::placeholder, input::placeholder { color: #626c84; }
 .composer-bottom { display: flex; align-items: center; justify-content: space-between; }
-.composer-bottom > span { color: #6f7a93; font-size: 10px; }
+.composer-tools { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.composer-tools > span { color: #6f7a93; font-size: 10px; }
+.text-action {
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(155, 134, 255, .28);
+  border-radius: 0;
+  background: transparent;
+  color: #9387c5;
+  font-size: 9px;
+}
+.text-action:hover { color: var(--text); border-color: var(--violet); }
 .send-button {
   width: 38px;
   height: 38px;
@@ -423,6 +433,16 @@ input {
   border-radius: 12px;
   outline: none;
   background: var(--panel);
+  color: var(--text);
+}
+select {
+  min-width: 0;
+  min-height: 45px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  outline: none;
+  background: var(--panel-solid);
   color: var(--text);
 }
 textarea:not(#message) {
@@ -487,6 +507,7 @@ input:focus, textarea:focus { border-color: rgba(155, 134, 255, .55); }
 }
 .continuity-form input { min-height: 45px; }
 .continuity-form .primary { justify-self: end; }
+.field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .continuity-columns {
   display: grid;
   grid-template-columns: 1.15fr .85fr;
@@ -592,6 +613,7 @@ dialog h3 { margin: 9px 0 15px; }
   .welcome-card h3 { font-size: 29px; }
   .message { max-width: 92%; }
   .composer { margin-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .composer-tools > span { display: none; }
   .section-intro.split { align-items: start; gap: 16px; }
   .metric-grid { grid-template-columns: 1fr 1fr; }
   .system-columns, .continuity-columns { grid-template-columns: 1fr; }
@@ -603,6 +625,8 @@ dialog h3 { margin: 9px 0 15px; }
   .metric-grid { grid-template-columns: 1fr; }
   .section-intro.split { display: grid; }
   .approval-top { display: grid; }
+  .field-pair { grid-template-columns: 1fr; }
+  .composer-tools { gap: 7px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

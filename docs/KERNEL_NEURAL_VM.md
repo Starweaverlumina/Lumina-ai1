@@ -2,7 +2,7 @@
 
 ## Implemented boundary
 
-Lumina v0.3.0 uses two different meanings of kernel and keeps them explicit:
+Lumina v0.4.0 uses two different meanings of kernel and keeps them explicit:
 
 1. Linux is the operating-system kernel. It owns hardware, processes, memory
    protection, networking, and virtualization.

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .continuity import ContinuityService
 from .bridges import (
     AnthropicBridge,
     BridgeRouter,
@@ -28,6 +29,7 @@ from .fractal import InvertedFractalBall
 from .guardian import GuardianService
 from .kernel import LuminaKernel
 from .memory import MemoryService
+from .memory_vault import MemoryVault
 from .models import ChatMessage, MemoryKind, Role, RuntimeReply
 from .persona import PersonaPolicy
 from .planning import PlanningService
@@ -51,8 +53,16 @@ class LuminaRuntime:
         self.database.initialize()
         self.workspace_id = self.database.ensure_default_workspace()
         self.persona = PersonaPolicy.load(settings.canon_path)
-        self.memory = MemoryService(self.database)
+        self.memory = MemoryService(
+            self.database,
+            vault=MemoryVault(settings.memory_vault_path),
+        )
         self.audit = AuditChain(self.database)
+        self.continuity = ContinuityService(
+            self.database,
+            self.memory,
+            self.audit,
+        )
         self.approvals = ApprovalService(self.database, self.audit)
         self.aegis = AegisAdapter.from_env(
             home=settings.home,
@@ -247,6 +257,57 @@ class LuminaRuntime:
                     payload={"memory_id": memory_id},
                 )
             )
+        if post_state.curiosity:
+            curiosity_id = self.database.add_curiosity_item(
+                workspace_id=self.workspace_id,
+                session_id=session_id,
+                source_turn_id=user_turn_id,
+                question=post_state.curiosity,
+                rationale=(
+                    "The interaction explicitly left a future investigation "
+                    "or unresolved question. This is planning context only."
+                ),
+            )
+            events.append(
+                self.database.add_event(
+                    workspace_id=self.workspace_id,
+                    session_id=session_id,
+                    turn_id=assistant_turn_id,
+                    event_type="curiosity_opened",
+                    summary="Recorded an explicit unresolved question",
+                    payload={
+                        "curiosity_id": curiosity_id,
+                        "status": "open",
+                        "grants_action_authority": False,
+                    },
+                )
+            )
+        if post_state.emotion_label:
+            emotion_id = self.database.add_emotion_signal(
+                workspace_id=self.workspace_id,
+                session_id=session_id,
+                source_turn_id=user_turn_id,
+                label=post_state.emotion_label,
+                description=(
+                    "Bounded lexical tone signal from the user turn; "
+                    "fallible and not a clinical inference."
+                ),
+                intensity=post_state.emotion_intensity,
+            )
+            events.append(
+                self.database.add_event(
+                    workspace_id=self.workspace_id,
+                    session_id=session_id,
+                    turn_id=assistant_turn_id,
+                    event_type="emotion_signal_recorded",
+                    summary=f"Recorded {post_state.emotion_label} lexical tone",
+                    payload={
+                        "emotion_signal_id": emotion_id,
+                        "intensity": post_state.emotion_intensity,
+                        "clinical_inference": False,
+                    },
+                )
+            )
         events.append(
             self.database.add_event(
                 workspace_id=self.workspace_id,
@@ -307,6 +368,23 @@ class LuminaRuntime:
             "memory_review_count": len(
                 self.memory.review_queue(self.workspace_id, limit=1000)
             ),
+            "continuity_signals": {
+                "open_curiosity_count": len(
+                    self.database.list_curiosity_items(
+                        self.workspace_id,
+                        limit=1000,
+                    )
+                ),
+                "unresolved_care_count": len(
+                    self.database.list_care_records(
+                        self.workspace_id,
+                        record_types=("welfare", "harm"),
+                        review_states=("accepted",),
+                        unresolved_only=True,
+                        limit=1000,
+                    )
+                ),
+            },
             "inverted_fractal_ball": self.fractal_ball.status(),
             "audit": asdict(self.audit.verify()),
             "aegis": self.aegis.status(),
@@ -451,6 +529,65 @@ class LuminaRuntime:
         )
         return replacement
 
+    def import_memory_markdown(
+        self,
+        *,
+        title: str,
+        content: str,
+        origin: str,
+        tags: Sequence[str] = (),
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        """Import operator-selected Markdown into the quarantined review queue."""
+
+        result = self.memory.ingest_markdown(
+            workspace_id=self.workspace_id,
+            title=title,
+            content=content,
+            origin=origin,
+            tags=tags,
+        )
+        source = result["source"]
+        self.audit.append(
+            event_type="memory_source_indexed",
+            actor=actor,
+            workspace_id=self.workspace_id,
+            payload={
+                "source_id": source["id"],
+                "sha256": source["sha256"],
+                "byte_count": source["byte_count"],
+                "fragment_count": result["fragment_count"],
+                "source_created": result["source_created"],
+                "review_gated": True,
+            },
+        )
+        return result
+
+    def list_memory_sources(self, *, limit: int = 1000) -> list[dict[str, Any]]:
+        return self.memory.list_sources(self.workspace_id, limit=limit)
+
+    def verify_memory_source(
+        self,
+        source_id: str,
+        *,
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        result = self.memory.verify_source(
+            workspace_id=self.workspace_id,
+            source_id=source_id,
+        )
+        self.audit.append(
+            event_type="memory_source_verified",
+            actor=actor,
+            workspace_id=self.workspace_id,
+            payload={
+                "source_id": source_id,
+                "status": result["integrity"]["status"],
+                "valid": result["integrity"]["valid"],
+            },
+        )
+        return result
+
     def create_goal(
         self,
         *,
@@ -523,6 +660,153 @@ class LuminaRuntime:
             payload={"status": status, "reversible": status == "deactivated"},
         )
         return session
+
+    def generate_session_summary(
+        self,
+        session_id: str,
+        *,
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        self.kernel.require_operational()
+        return self.continuity.generate_session_summary(
+            workspace_id=self.workspace_id,
+            session_id=session_id,
+            actor=actor,
+        )
+
+    def derive_session_memory(
+        self,
+        session_id: str,
+        *,
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        self.kernel.require_operational()
+        return self.continuity.derive_session_memory(
+            workspace_id=self.workspace_id,
+            session_id=session_id,
+            actor=actor,
+        )
+
+    def set_curiosity_status(
+        self,
+        item_id: str,
+        status: str,
+        *,
+        answer_summary: str = "",
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        item = self.database.set_curiosity_status(
+            item_id,
+            workspace_id=self.workspace_id,
+            status=status,
+            answer_summary=answer_summary,
+        )
+        self.audit.append(
+            event_type="curiosity_status_changed",
+            actor=actor,
+            workspace_id=self.workspace_id,
+            session_id=item["session_id"],
+            payload={
+                "curiosity_id": item_id,
+                "status": status,
+                "answer_recorded": bool(answer_summary.strip()),
+            },
+        )
+        return item
+
+    def create_care_record(
+        self,
+        *,
+        record_type: str,
+        title: str,
+        details: str = "",
+        severity: str = "info",
+        impact_score: float = 0.0,
+        session_id: str | None = None,
+        source_turn_id: str | None = None,
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        record_id = self.database.add_care_record(
+            workspace_id=self.workspace_id,
+            session_id=session_id,
+            source_turn_id=source_turn_id,
+            record_type=record_type,
+            title=title,
+            details=details,
+            severity=severity,
+            impact_score=impact_score,
+            review_status="candidate",
+            created_by=actor,
+        )
+        record = self.database.get_care_record(
+            record_id,
+            workspace_id=self.workspace_id,
+        )
+        assert record is not None
+        self.audit.append(
+            event_type="care_record_proposed",
+            actor=actor,
+            workspace_id=self.workspace_id,
+            session_id=session_id,
+            payload={
+                "care_record_id": record_id,
+                "record_type": record_type,
+                "severity": severity,
+                "review_status": "candidate",
+                "automatic_diagnosis": False,
+            },
+        )
+        return record
+
+    def review_care_record(
+        self,
+        record_id: str,
+        decision: str,
+        *,
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        record = self.database.review_care_record(
+            record_id,
+            workspace_id=self.workspace_id,
+            decision=decision,
+        )
+        self.audit.append(
+            event_type="care_record_reviewed",
+            actor=actor,
+            workspace_id=self.workspace_id,
+            session_id=record["session_id"],
+            payload={
+                "care_record_id": record_id,
+                "decision": decision,
+                "record_type": record["record_type"],
+            },
+        )
+        return record
+
+    def resolve_care_record(
+        self,
+        record_id: str,
+        *,
+        resolved: bool = True,
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        record = self.database.resolve_care_record(
+            record_id,
+            workspace_id=self.workspace_id,
+            resolved=resolved,
+        )
+        self.audit.append(
+            event_type="care_record_resolution_changed",
+            actor=actor,
+            workspace_id=self.workspace_id,
+            session_id=record["session_id"],
+            payload={
+                "care_record_id": record_id,
+                "resolved": bool(resolved),
+                "record_type": record["record_type"],
+            },
+        )
+        return record
 
     def approve_proposal(
         self,
@@ -848,8 +1132,15 @@ class LuminaRuntime:
         ]
         if pre_state.memories:
             for hit in pre_state.memories:
+                provenance = (
+                    f"; source_id={hit.source_document_id}; "
+                    f"locator={json.dumps(hit.source_locator, sort_keys=True)}"
+                    if hit.source_document_id
+                    else "; source=direct-runtime-record"
+                )
                 lines.append(
-                    f"- [{hit.kind}; id={hit.id}; confidence={hit.confidence:.2f}] "
+                    f"- [{hit.kind}; id={hit.id}; confidence={hit.confidence:.2f}"
+                    f"{provenance}] "
                     f"{hit.content}"
                 )
         else:
@@ -871,6 +1162,36 @@ class LuminaRuntime:
                 lines.append(
                     f"- {fact['key']}: {fact['value']} "
                     f"(confidence={fact['confidence']:.2f})"
+                )
+        if pre_state.curiosity:
+            lines.append(
+                "Open curiosity items (unresolved context only; do not claim "
+                "research occurred):"
+            )
+            for item in pre_state.curiosity[:8]:
+                lines.append(
+                    f"- [{item['status']}; curiosity_id={item['id']}] "
+                    f"{item['question'][:1_000]}"
+                )
+        if pre_state.emotion_signals:
+            lines.append(
+                "Recent lexical tone signals (fallible and non-clinical):"
+            )
+            for item in pre_state.emotion_signals[:8]:
+                lines.append(
+                    f"- {item['label']} (intensity={item['intensity']:.2f}): "
+                    f"{item['description'][:500]}"
+                )
+        if pre_state.care_context:
+            lines.append(
+                "Operator-accepted unresolved care/safety records "
+                "(context only; never a diagnosis or action authority):"
+            )
+            for item in pre_state.care_context[:8]:
+                lines.append(
+                    f"- [{item['record_type']}; severity={item['severity']}; "
+                    f"care_id={item['id']}] {item['title'][:300]}: "
+                    f"{item['details'][:2_000]}"
                 )
         if pre_state.goals:
             lines.append(
