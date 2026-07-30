@@ -6,6 +6,7 @@ from .db import Database
 from .fractal import FiberAtlas, InvertedFractalBall, KellerFiberMap
 from .kernel import KernelState, LuminaKernel
 from .memory import HashingEmbedder, MemoryService
+from .memory_vault import MemoryVault
 from .neural import AssociativeNeuralCore
 from .persona import PersonaPolicy
 from .planning import GoalPlan, GoalTask, PlanningService
@@ -20,6 +21,7 @@ __all__ = [
     "KernelState",
     "LuminaKernel",
     "MemoryService",
+    "MemoryVault",
     "AssociativeNeuralCore",
     "GoalPlan",
     "GoalTask",
@@ -28,4 +30,4 @@ __all__ = [
     "Settings",
 ]
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"

@@ -12,6 +12,7 @@ from typing import Any
 from .backup import create_backup, export_workspace_json, inspect_backup, restore_backup
 from .config import Settings, load_env_file
 from .diagnostics import run_doctor
+from .memory_vault import MAX_DOCUMENT_BYTES
 from .runtime import LuminaRuntime
 
 
@@ -146,6 +147,28 @@ def build_parser() -> argparse.ArgumentParser:
     memory = subparsers.add_parser("memory", help="Search accepted Nexus memory")
     memory.add_argument("query")
     memory.add_argument("--limit", type=int, default=8)
+
+    memory_import = subparsers.add_parser(
+        "memory-import",
+        help="Import one Markdown document as review-gated memory candidates",
+    )
+    memory_import.add_argument("file")
+    memory_import.add_argument("--title")
+    memory_import.add_argument("--tag", action="append", default=[])
+    memory_import.add_argument("--actor", default="christopher-local")
+
+    memory_sources = subparsers.add_parser(
+        "memory-sources",
+        help="List content-hashed Markdown sources in the Nexus vault",
+    )
+    memory_sources.add_argument("--limit", type=int, default=100)
+
+    memory_verify = subparsers.add_parser(
+        "memory-verify",
+        help="Verify one Markdown source against its recorded SHA-256",
+    )
+    memory_verify.add_argument("source")
+    memory_verify.add_argument("--actor", default="christopher-local")
 
     memory_queue = subparsers.add_parser(
         "memory-review-queue",
@@ -430,6 +453,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Required: confirms replacement of current runtime state",
     )
+    restore.add_argument(
+        "--allow-unverified-source-vault",
+        action="store_true",
+        help="Forensic recovery only: permit a backup marked with vault mismatch",
+    )
 
     export = subparsers.add_parser("export", help="Create readable JSON export")
     export.add_argument("output", type=Path)
@@ -594,6 +622,33 @@ def main(argv: list[str] | None = None) -> int:
                         limit=args.limit,
                     )
                 ]
+            )
+        elif args.command == "memory-import":
+            source = Path(args.file).expanduser().resolve()
+            if not source.is_file():
+                raise FileNotFoundError(f"Markdown file not found: {source}")
+            if source.stat().st_size > MAX_DOCUMENT_BYTES:
+                raise ValueError(
+                    f"Markdown file exceeds {MAX_DOCUMENT_BYTES} bytes"
+                )
+            content = source.read_text(encoding="utf-8")
+            _print_json(
+                runtime.import_memory_markdown(
+                    title=args.title or source.stem,
+                    content=content,
+                    origin=f"local-file:{source}",
+                    tags=args.tag,
+                    actor=args.actor,
+                )
+            )
+        elif args.command == "memory-sources":
+            _print_json(runtime.list_memory_sources(limit=args.limit))
+        elif args.command == "memory-verify":
+            _print_json(
+                runtime.verify_memory_source(
+                    args.source,
+                    actor=args.actor,
+                )
             )
         elif args.command == "memory-review-queue":
             _print_json(
@@ -901,7 +956,15 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(
                     "restore requires --confirm-restore; a safety backup is created first"
                 )
-            _print_json(restore_backup(runtime.settings, args.archive))
+            _print_json(
+                restore_backup(
+                    runtime.settings,
+                    args.archive,
+                    allow_unverified_source_vault=(
+                        args.allow_unverified_source_vault
+                    ),
+                )
+            )
         elif args.command == "export":
             _print_json(export_workspace_json(runtime, args.output))
         elif args.command == "serve":

@@ -26,6 +26,7 @@ class EvaluationTests(unittest.TestCase):
         names = {case.name for case in report.cases}
         self.assertIn("audit_tamper_detection", names)
         self.assertIn("backup_round_trip", names)
+        self.assertIn("source_vault_integrity", names)
 
     def test_report_is_machine_readable(self) -> None:
         report = run_evaluations(

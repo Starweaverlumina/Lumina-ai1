@@ -112,6 +112,9 @@ class LuminaHandler(BaseHTTPRequestHandler):
                     limit=limit,
                 )]
             )
+        elif path == "/api/memory-sources":
+            limit = self._query_int(query, "limit", 100, 1, 1000)
+            self._send_json(runtime.list_memory_sources(limit=limit))
         elif path == "/api/memory-review":
             limit = self._query_int(query, "limit", 100, 1, 1000)
             self._send_json(
@@ -319,6 +322,30 @@ class LuminaHandler(BaseHTTPRequestHandler):
                 runtime.review_memory(
                     self._required_text(body, "memory_id", 128),
                     self._required_text(body, "decision", 32),
+                    actor="christopher-web-console",
+                )
+            )
+        elif path == "/api/memory/import":
+            tags = body.get("tags", [])
+            if not isinstance(tags, list) or not all(
+                isinstance(tag, str) for tag in tags
+            ):
+                raise ValueError("tags must be a list of text values")
+            self._send_json(
+                runtime.import_memory_markdown(
+                    title=self._required_text(body, "title", 500),
+                    content=self._required_text(body, "content", 800_000),
+                    origin=self._optional_text(body, "origin", 2_000)
+                    or "web-console-inline",
+                    tags=tags,
+                    actor="christopher-web-console",
+                ),
+                HTTPStatus.CREATED,
+            )
+        elif path == "/api/memory/verify":
+            self._send_json(
+                runtime.verify_memory_source(
+                    self._required_text(body, "source_id", 128),
                     actor="christopher-web-console",
                 )
             )

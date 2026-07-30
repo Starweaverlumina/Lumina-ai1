@@ -29,6 +29,7 @@ from .fractal import InvertedFractalBall
 from .guardian import GuardianService
 from .kernel import LuminaKernel
 from .memory import MemoryService
+from .memory_vault import MemoryVault
 from .models import ChatMessage, MemoryKind, Role, RuntimeReply
 from .persona import PersonaPolicy
 from .planning import PlanningService
@@ -52,7 +53,10 @@ class LuminaRuntime:
         self.database.initialize()
         self.workspace_id = self.database.ensure_default_workspace()
         self.persona = PersonaPolicy.load(settings.canon_path)
-        self.memory = MemoryService(self.database)
+        self.memory = MemoryService(
+            self.database,
+            vault=MemoryVault(settings.memory_vault_path),
+        )
         self.audit = AuditChain(self.database)
         self.continuity = ContinuityService(
             self.database,
@@ -524,6 +528,65 @@ class LuminaRuntime:
             },
         )
         return replacement
+
+    def import_memory_markdown(
+        self,
+        *,
+        title: str,
+        content: str,
+        origin: str,
+        tags: Sequence[str] = (),
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        """Import operator-selected Markdown into the quarantined review queue."""
+
+        result = self.memory.ingest_markdown(
+            workspace_id=self.workspace_id,
+            title=title,
+            content=content,
+            origin=origin,
+            tags=tags,
+        )
+        source = result["source"]
+        self.audit.append(
+            event_type="memory_source_indexed",
+            actor=actor,
+            workspace_id=self.workspace_id,
+            payload={
+                "source_id": source["id"],
+                "sha256": source["sha256"],
+                "byte_count": source["byte_count"],
+                "fragment_count": result["fragment_count"],
+                "source_created": result["source_created"],
+                "review_gated": True,
+            },
+        )
+        return result
+
+    def list_memory_sources(self, *, limit: int = 1000) -> list[dict[str, Any]]:
+        return self.memory.list_sources(self.workspace_id, limit=limit)
+
+    def verify_memory_source(
+        self,
+        source_id: str,
+        *,
+        actor: str = "christopher-local",
+    ) -> dict[str, Any]:
+        result = self.memory.verify_source(
+            workspace_id=self.workspace_id,
+            source_id=source_id,
+        )
+        self.audit.append(
+            event_type="memory_source_verified",
+            actor=actor,
+            workspace_id=self.workspace_id,
+            payload={
+                "source_id": source_id,
+                "status": result["integrity"]["status"],
+                "valid": result["integrity"]["valid"],
+            },
+        )
+        return result
 
     def create_goal(
         self,
@@ -1069,8 +1132,15 @@ class LuminaRuntime:
         ]
         if pre_state.memories:
             for hit in pre_state.memories:
+                provenance = (
+                    f"; source_id={hit.source_document_id}; "
+                    f"locator={json.dumps(hit.source_locator, sort_keys=True)}"
+                    if hit.source_document_id
+                    else "; source=direct-runtime-record"
+                )
                 lines.append(
-                    f"- [{hit.kind}; id={hit.id}; confidence={hit.confidence:.2f}] "
+                    f"- [{hit.kind}; id={hit.id}; confidence={hit.confidence:.2f}"
+                    f"{provenance}] "
                     f"{hit.content}"
                 )
         else:

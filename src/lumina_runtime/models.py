@@ -72,6 +72,10 @@ class MemoryHit:
     source_turn_id: str | None
     score: float
     tags: list[str] = field(default_factory=list)
+    entities: list[str] = field(default_factory=list)
+    source_document_id: str | None = None
+    source_locator: dict[str, Any] = field(default_factory=dict)
+    content_sha256: str = ""
 
 
 @dataclass(slots=True)

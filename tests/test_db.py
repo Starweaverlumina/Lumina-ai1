@@ -79,7 +79,7 @@ class DatabaseTests(unittest.TestCase):
                     """
                 ).fetchall()
             }
-        self.assertEqual(version, 3)
+        self.assertEqual(version, 4)
         self.assertTrue(
             {
                 "goals",
@@ -92,7 +92,7 @@ class DatabaseTests(unittest.TestCase):
     def test_schema_v2_migrates_to_care_records(self) -> None:
         with self.db.connect() as connection:
             connection.execute("DROP TABLE care_records")
-            connection.execute("DELETE FROM schema_meta WHERE version = 3")
+            connection.execute("DELETE FROM schema_meta WHERE version > 2")
         self.db.initialize()
         with self.db.connect() as connection:
             version = connection.execute(
@@ -104,8 +104,41 @@ class DatabaseTests(unittest.TestCase):
                 WHERE type = 'table' AND name = 'care_records'
                 """
             ).fetchone()
-        self.assertEqual(version, 3)
+        self.assertEqual(version, 4)
         self.assertIsNotNone(care_table)
+
+    def test_schema_v3_migrates_to_source_vault_index(self) -> None:
+        with self.db.connect() as connection:
+            connection.execute("DROP TABLE memory_entities")
+            connection.execute("DROP TABLE memory_sources")
+            connection.execute("DELETE FROM schema_meta WHERE version > 3")
+        self.db.initialize()
+        with self.db.connect() as connection:
+            version = connection.execute(
+                "SELECT version FROM schema_meta ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()["version"]
+            tables = {
+                row["name"]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                ).fetchall()
+            }
+            columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(memories)"
+                ).fetchall()
+            }
+        self.assertEqual(version, 4)
+        self.assertTrue({"memory_sources", "memory_entities"}.issubset(tables))
+        self.assertTrue(
+            {
+                "source_document_id",
+                "source_locator_json",
+                "source_fragment_index",
+                "content_sha256",
+            }.issubset(columns)
+        )
 
     def test_continuity_signal_records_have_explicit_lifecycles(self) -> None:
         session_id = self.db.create_session(self.workspace_id, "Signals")

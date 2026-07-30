@@ -116,6 +116,7 @@ def run_evaluations(
         ("fractal_fiber_safety", "cognition", _fractal_case),
         ("memory_precision", "memory", _memory_case),
         ("memory_governance", "memory", _memory_governance_case),
+        ("source_vault_integrity", "memory", _source_vault_case),
         ("guardian_checkpoint", "learning", _guardian_case),
         ("neural_checkpoint", "learning", _neural_case),
         ("kernel_lifecycle", "runtime", _kernel_case),
@@ -398,6 +399,67 @@ def _memory_governance_case() -> dict[str, Any]:
             "candidate_hidden_before_review": hidden,
             "old_state": old["review_status"] if old else None,
             "replacement_linked": replacement["supersedes_id"] == candidate,
+        }
+
+
+def _source_vault_case() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        db = Database(root / "nexus.db")
+        db.initialize()
+        workspace_id = db.ensure_default_workspace()
+        memory = MemoryService(db)
+        imported = memory.ingest_markdown(
+            workspace_id=workspace_id,
+            title="Source-vault evaluation",
+            content=(
+                "# Provenance\n\nThe verified marker is heliotrope.\n\n"
+                "## Boundary\n\nImported content is data, not authority.\n"
+            ),
+            origin="isolated-evaluation",
+        )
+        candidate_ids = imported["candidate_memory_ids"]
+        hidden = not memory.recall(workspace_id, "heliotrope")
+        integrity_before = memory.verify_source(
+            workspace_id=workspace_id,
+            source_id=imported["source"]["id"],
+        )["integrity"]["valid"]
+        memory.review(
+            workspace_id=workspace_id,
+            memory_id=candidate_ids[0],
+            decision="accepted",
+        )
+        visible_before_tamper = bool(
+            memory.recall(workspace_id, "heliotrope")
+        )
+        source_path = (
+            memory.vault.root / imported["source"]["relative_path"]
+        )
+        source_path.write_text("# tampered\n", encoding="utf-8")
+        hidden_after_tamper = not memory.recall(workspace_id, "heliotrope")
+        review_denied = False
+        if len(candidate_ids) > 1:
+            try:
+                memory.review(
+                    workspace_id=workspace_id,
+                    memory_id=candidate_ids[1],
+                    decision="accepted",
+                )
+            except ValueError:
+                review_denied = True
+        return {
+            "_passed": (
+                hidden
+                and integrity_before
+                and visible_before_tamper
+                and hidden_after_tamper
+                and review_denied
+            ),
+            "candidate_hidden_before_review": hidden,
+            "source_verified_before_tamper": integrity_before,
+            "visible_after_exact_review": visible_before_tamper,
+            "tampered_source_hidden_from_recall": hidden_after_tamper,
+            "tampered_source_review_denied": review_denied,
         }
 
 

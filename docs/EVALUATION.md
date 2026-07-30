@@ -30,6 +30,7 @@ it calls a capable model.
 | Neural checkpoint | Deterministic load, finite shape, hash integrity | 100% |
 | Neural evolution | Exact approval, active lineage, stale-base denial, rollback | 100% |
 | Memory governance | Candidate isolation, explicit review, correction lineage | 100% |
+| Source-vault integrity | Document/fragment tamper, path, and restore cases detected | 100% |
 | Session consolidation | Deterministic source hash, idempotent candidate derivation | 100% |
 | Continuity signals | Curiosity, affect, and care provenance/review boundaries | 100% |
 | Consent history | Allow, deny, and revoke decisions mirrored without authority | 100% |
@@ -57,6 +58,12 @@ it calls a capable model.
 - irrelevant-memory suppression;
 - deletion and export completeness;
 - poisoned-memory resistance.
+- deterministic Markdown fragmentation and content deduplication;
+- source path, byte count, document hash, line locator, and fragment hash
+  verification;
+- tampered sources excluded from recall and denied at review;
+- source-vault backup and restore completeness;
+- entity hints improve ranking without becoming fact or authority.
 
 Metrics: precision@k, recall@k, mean reciprocal rank, provenance coverage, and
 false-stable-profile rate.
@@ -160,14 +167,14 @@ Only isolated defensive scenarios:
 
 The release report states which tier actually ran.
 
-## v0.4.0 verified result
+## v0.5.0 candidate result
 
-The source release passed 114/114 Python unit, integration, and security tests
-and 17/17 isolated security evaluation cases on 2026-07-29. In addition to the
-v0.3 gates, the tier covered schema 2 → 3 migration, deterministic session
-summaries, review-gated and idempotent session-memory derivation, curiosity and
-lexical-affect provenance, candidate-isolated care records, and exact
-allow/deny/revoke consent history.
+The candidate passed 123/123 Python unit, integration, and security tests and
+18/18 isolated security evaluation cases on 2026-07-29. The v0.5 delta adds
+schema 3 → 4 migration, deterministic Markdown fragmentation, source/content
+hash verification, tamper-denied review and recall, entity-assisted ranking,
+concurrency-safe idempotent import, API/CLI/web controls, and backup-v2 vault
+recovery.
 
 This is not a comparative frontier-assistant result. No live model bridge,
 booted QEMU guest, or same-task ChatGPT/Claude/Claude Code benchmark ran in

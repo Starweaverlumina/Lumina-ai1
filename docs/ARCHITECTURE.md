@@ -19,6 +19,7 @@ flowchart TD
     L --> K["Lumina userspace kernel"]
     U["User / UI / CLI"] --> K
     K --> M["New Light Nexus"]
+    M <--> MV["Content-addressed Markdown vault"]
     K --> Q["Goal planner"]
     Q --> M
     K --> F["Inverted Fractal Ball"]
@@ -75,8 +76,11 @@ defined in `vm/`. See `KERNEL_NEURAL_VM.md`.
 
 ### New Light Nexus
 
-SQLite is the canonical local store. It uses foreign keys, WAL mode, explicit
-transactions, schema migrations, and UTC timestamps.
+SQLite is the canonical transactional index. It uses foreign keys, WAL mode,
+explicit transactions, schema migrations, and UTC timestamps. Operator-imported
+source documents remain inspectable Markdown in a private content-addressed
+vault; SQLite owns their identifiers, hashes, provenance, fragment locators,
+review state, and retrieval indexes.
 
 Memory layers:
 
@@ -97,6 +101,19 @@ not automatically true.
 Candidate memories stay out of normal recall until accepted. A correction
 creates a new memory linked through `supersedes_id` and retires the old record;
 the old bytes remain exportable for provenance.
+
+Markdown import is explicit, deterministic, and model-free. Heading and
+paragraph fragments enter the same candidate review queue. Source-backed recall
+verifies the full document hash, byte count, exact fragment content, and
+fragment hash before returning a result. A source that is missing, changed, or
+incompletely indexed fails closed. Corrections retain their lineage but detach
+from the exact-document claim.
+
+Recall combines a deterministic local hashing vector, lexical overlap,
+confidence, salience, and a bounded entity-hint overlap. Entity hints come from
+operator tags and capitalization heuristics; they are a non-authoritative
+ranking signal and never a fact, permission, identity decision, or tool input.
+See `SOURCE_MEMORY_VAULT.md`.
 
 ### Continuity consolidation
 

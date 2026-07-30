@@ -3,6 +3,7 @@
 ## Protected assets
 
 - conversation and memory data;
+- Markdown source-vault integrity and provenance;
 - user identity, preferences, and canon;
 - local files and source code;
 - model/provider credentials;
@@ -18,6 +19,7 @@
 |---|---|---|
 | User input → kernel | Prompt content and attachments | Input normalization and policy |
 | Memory recall → prompt | Stale or poisoned memory | Provenance-aware context builder |
+| Markdown source → memory index | Prompt injection, tampering, path escape, or false provenance | Quarantine, safe paths, content hashes, exact fragment locators |
 | Derived continuity → prompt | Misleading summary, curiosity, affect, or care signal | Source hashes, review state, bounded context labels |
 | Goal graph → prompt | Stale plan, malicious evidence, or implied authority | Bounded planner and data-only context |
 | Model → runtime | Text and tool-call proposals | Tool schema, policy, consent |
@@ -47,6 +49,12 @@
   record.
 - Contradictions and correction lineage are preserved and surfaced.
 - Imported data enters a quarantined namespace.
+- Imported Markdown is deterministically fragmented into candidates and cannot
+  enter recall before exact review.
+- Source-backed approval and recall fail closed when the source file, byte
+  count, document hash, fragment text, or fragment hash does not match.
+- Heuristic entity hints affect ranking only and never become authoritative
+  facts, identity, consent, or action capability.
 
 ### Continuity derivation and false inference
 
@@ -157,6 +165,9 @@ denial-of-service functionality.
 - ensure offline operation never performs network access;
 - redact configured secret names from logs and exports;
 - recover from interrupted database and atomic-write operations;
+- reject source-vault traversal, symlinks, non-UTF-8 data, document tampering,
+  fragment mismatch, and approval after tampering;
+- restore SQLite and every source-vault document from one verified backup;
 - hide candidate memory until review and retain supersession lineage;
 - make session-derived memory review-gated and idempotent;
 - keep candidate care records and all consent-history rows non-authoritative;

@@ -170,6 +170,25 @@
               <div id="memory-review-list" class="stack compact-stack"></div>
             </article>
           </div>
+          <div class="continuity-columns">
+            <form id="memory-source-form" class="panel continuity-form">
+              <div class="panel-heading">
+                <h4>Import Markdown source</h4>
+                <span>Every fragment enters quarantine</span>
+              </div>
+              <input id="memory-source-title" maxlength="500" placeholder="Source title" required>
+              <input id="memory-source-tags" maxlength="500" placeholder="Optional tags, separated by commas">
+              <textarea id="memory-source-content" rows="7" maxlength="800000" placeholder="# Paste inspectable Markdown here" required></textarea>
+              <button class="primary" type="submit">Import to review queue</button>
+            </form>
+            <article class="panel">
+              <div class="panel-heading">
+                <h4>Source vault</h4>
+                <span id="memory-source-summary">Loading…</span>
+              </div>
+              <div id="memory-source-list" class="stack compact-stack"></div>
+            </article>
+          </div>
           <form id="care-form" class="panel continuity-form">
             <div class="panel-heading">
               <h4>Propose a care or safety record</h4>

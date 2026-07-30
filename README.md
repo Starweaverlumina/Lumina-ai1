@@ -16,7 +16,7 @@ provider does not erase Lumina.
 
 ## Verified release state
 
-Version `0.4.0` contains a working, tested runtime:
+Version `0.5.0` contains a working, tested runtime:
 
 - userspace Lumina kernel with component boot, heartbeat, health, panic,
   bounded event history, and shutdown;
@@ -26,6 +26,8 @@ Version `0.4.0` contains a working, tested runtime:
 - local Ollama, optional Anthropic, generic JSON, and offline bridges;
 - reviewed memory queue, correction lineage, and supersession without
   destructive history rewriting;
+- private content-addressed Markdown source vault with SHA-256 integrity,
+  deterministic line locators, entity-assisted ranking, and fail-closed recall;
 - persistent curiosity and bounded lexical affect signals with source-turn
   provenance;
 - deterministic, source-hashed session summaries and operator-reviewed
@@ -50,6 +52,9 @@ Version `0.4.0` contains a working, tested runtime:
 - isolated smoke, core, and security evaluation tiers;
 - hardened QEMU/KVM image builder and non-root systemd deployment contract.
 
+The v0.5.0 candidate passed 123/123 Python tests and 18/18 isolated security
+evaluation cases on 2026-07-29.
+
 The standard-library runtime has no mandatory Python package dependency.
 Specialist models declare optional NumPy, SciPy, scikit-learn, Statsmodels, and
 XGBoost requirements instead of fabricating outputs when unavailable.
@@ -65,6 +70,10 @@ restricted generic endpoint remain optional.
 No release claims parity with ChatGPT, Claude, or Claude Code until the same
 tasks are run and the comparative results are recorded. See
 `docs/EVALUATION.md`.
+
+Local does not automatically mean application-encrypted. Markdown vault files
+are private, inspectable UTF-8 documents protected by the host account and disk
+security; use full-disk encryption for sensitive material.
 
 ## Quick start
 
@@ -132,6 +141,9 @@ lumina turns SESSION_ID
 lumina session-summary SESSION_ID
 lumina session-derive-memory SESSION_ID
 lumina memory "Project Lumina architecture"
+lumina memory-import notes.md --title "Project notes" --tag project-lumina
+lumina memory-sources
+lumina memory-verify SOURCE_ID
 lumina memory-review-queue
 lumina curiosity
 lumina emotion-signals
@@ -251,6 +263,31 @@ lumina memory-supersede MEMORY_ID "Corrected content"
 Corrections create a new record and retain a verifiable link to the
 superseded record. The web console exposes these controls in its
 **Continuity** view alongside goal readiness and Guardian checkpoint lineage.
+
+### Source-backed Markdown memory
+
+Operator-selected Markdown can become inspectable source material without
+silently becoming trusted memory:
+
+```bash
+lumina memory-import notes.md \
+  --title "Project notes" \
+  --tag project-lumina
+lumina memory-sources
+lumina memory-verify SOURCE_ID
+lumina memory-review-queue
+```
+
+Import is deterministic and model-free. The canonical Markdown file is stored
+under `LUMINA_HOME/memory-vault`; SQLite records its SHA-256, byte count,
+provenance, line-located fragments, local vectors, and fallible entity hints.
+Every fragment starts as a candidate. Missing, edited, or index-mismatched
+sources are excluded from recall and cannot be accepted.
+
+Identical content is deduplicated. Corrections preserve lineage but detach from
+the exact-source claim. Backup v2 includes every vault document and continues
+to inspect legacy backup v1 archives. See
+`docs/SOURCE_MEMORY_VAULT.md`.
 
 ### Session consolidation, curiosity, and care
 

@@ -240,6 +240,45 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(response.status, 200)
         self.assertEqual(json.loads(data)["review_status"], "accepted")
 
+    def test_memory_source_import_list_and_verify_routes(self) -> None:
+        headers = {
+            "Content-Type": "application/json",
+            "X-Lumina-Request": "local-console",
+        }
+        response, data = self.request(
+            "POST",
+            "/api/memory/import",
+            body=json.dumps(
+                {
+                    "title": "Source-backed memory",
+                    "content": (
+                        "# Provenance\n\n"
+                        "Imported text remains quarantined until review.\n"
+                    ),
+                    "origin": "server-test",
+                    "tags": ["New Light Nexus"],
+                }
+            ),
+            headers=headers,
+        )
+        self.assertEqual(response.status, 201)
+        imported = json.loads(data)
+        self.assertTrue(imported["all_fragments_review_gated"])
+        source_id = imported["source"]["id"]
+
+        response, data = self.request("GET", "/api/memory-sources")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(data)[0]["id"], source_id)
+
+        response, data = self.request(
+            "POST",
+            "/api/memory/verify",
+            body=json.dumps({"source_id": source_id}),
+            headers=headers,
+        )
+        self.assertEqual(response.status, 200)
+        self.assertTrue(json.loads(data)["integrity"]["valid"])
+
 
 if __name__ == "__main__":
     unittest.main()

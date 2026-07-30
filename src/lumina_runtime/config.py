@@ -67,6 +67,12 @@ class Settings:
     generic_model: str | None
     generic_allow_remote: bool
 
+    @property
+    def memory_vault_path(self) -> Path:
+        """Canonical, human-readable memory documents owned by this runtime."""
+
+        return self.home / "memory-vault"
+
     @classmethod
     def from_env(cls, base_dir: Path | None = None) -> "Settings":
         base = (base_dir or Path.cwd()).resolve()
@@ -115,3 +121,4 @@ class Settings:
     def prepare(self) -> None:
         self.home.mkdir(parents=True, exist_ok=True)
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
+        self.memory_vault_path.mkdir(mode=0o700, parents=True, exist_ok=True)
