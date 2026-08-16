@@ -92,6 +92,30 @@
 - Secret values never enter prompts, logs, memory, exports, or errors.
 - `.env*` is ignored except the empty example.
 
+### Encryption at rest for exported backups
+
+- `.luminabackup` archives may be sealed with AES-256-GCM
+  (`lumina_runtime.crypto`), keyed from an operator passphrase via
+  PBKDF2-HMAC-SHA256 with a per-backup random salt and nonce.
+- The optional `cryptography` dependency (the `crypto` extra) is required;
+  encryption fails closed with a clear error rather than silently writing
+  plaintext when it is absent.
+- A wrong passphrase, a truncated envelope, or any tampered header or
+  ciphertext byte is rejected by AEAD tag verification; the failure mode is
+  always an explicit error, never partial or unauthenticated plaintext.
+- Passphrases are never persisted by Lumina and are accepted only through
+  `LUMINA_BACKUP_PASSPHRASE` (preferred) or an explicit `--passphrase` flag;
+  neither path writes the passphrase to the database, audit log, or export.
+- The automatic pre-restore safety copy inherits the restore passphrase, so
+  restoring an encrypted backup cannot silently leave an unencrypted copy of
+  the prior state on disk.
+- Scope: this protects data that leaves the runtime's managed home directory
+  (removable media, off-host copies, sync folders). It does not encrypt the
+  live, continuously written `new-light-nexus.db` file in place — that would
+  require an encrypted VFS or host/volume-level disk encryption, which
+  remains an operator responsibility. Multi-user identity is a separate,
+  still-open part of this gap (see docs/GAP_AUDIT_0.3.md rank 17).
+
 ### Autonomous self-modification
 
 - Runtime source is immutable to Lumina tools.
@@ -143,4 +167,6 @@ denial-of-service functionality.
 - prove the planner cannot execute tasks or weaken approval;
 - reject altered, stale-base, and replayed neural architecture proposals;
 - activate and roll back only hash- and shape-verified checkpoints;
-- prove narrative deactivation does not delete project data.
+- prove narrative deactivation does not delete project data;
+- reject a wrong passphrase, tampered bytes, and a missing passphrase for an
+  encrypted backup, and never return unauthenticated plaintext.

@@ -242,6 +242,10 @@ requires explicit configuration and authentication.
 
 - Local SQLite and checkpoint files are the source of continuity.
 - Export and backup are first-class commands.
+- Backups may optionally be sealed at rest with passphrase-derived
+  AES-256-GCM (the `crypto` extra; see `lumina_runtime.crypto` and
+  `docs/THREAT_MODEL.md`). This covers exported `.luminabackup` archives,
+  not the live database file or multi-user identity, which remain open.
 - Secrets remain outside the database and Git repository.
 - Deactivation is reversible.
 - Deletion requires a separately authenticated, explicit data-management flow.

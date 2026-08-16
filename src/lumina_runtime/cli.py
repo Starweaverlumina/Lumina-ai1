@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
@@ -31,6 +32,20 @@ def _runtime(args: argparse.Namespace) -> LuminaRuntime:
     base = Path(args.base_dir).resolve()
     load_env_file(base / ".env")
     return LuminaRuntime.from_env(base)
+
+
+def _backup_passphrase(args: argparse.Namespace) -> str | None:
+    """Resolve a backup passphrase from --passphrase or the environment.
+
+    An explicit ``--passphrase`` wins when given; otherwise falls back to
+    ``LUMINA_BACKUP_PASSPHRASE``, which operators should prefer since
+    command-line arguments can leak through shell history and process
+    listings.
+    """
+
+    return getattr(args, "passphrase", None) or os.environ.get(
+        "LUMINA_BACKUP_PASSPHRASE"
+    )
 
 
 def _chat(runtime: LuminaRuntime, session_id: str | None = None) -> int:
@@ -329,14 +344,24 @@ def build_parser() -> argparse.ArgumentParser:
     aegis_receipt.add_argument("receipt", type=Path)
     aegis_receipt.add_argument("--session")
 
+    _PASSPHRASE_HELP = (
+        "Seal/open the archive with AES-256-GCM (requires the optional "
+        "'cryptography' package). Prefer LUMINA_BACKUP_PASSPHRASE over this "
+        "flag: command-line arguments can be visible to other processes and "
+        "in shell history."
+    )
+
     backup = subparsers.add_parser("backup", help="Create a verified state backup")
     backup.add_argument("--output", type=Path)
+    backup.add_argument("--passphrase", help=_PASSPHRASE_HELP)
 
     inspect = subparsers.add_parser("inspect-backup", help="Validate a backup")
     inspect.add_argument("archive", type=Path)
+    inspect.add_argument("--passphrase", help=_PASSPHRASE_HELP)
 
     restore = subparsers.add_parser("restore", help="Restore a verified backup")
     restore.add_argument("archive", type=Path)
+    restore.add_argument("--passphrase", help=_PASSPHRASE_HELP)
     restore.add_argument(
         "--confirm-restore",
         action="store_true",
@@ -710,15 +735,31 @@ def main(argv: list[str] | None = None) -> int:
                 )
             )
         elif args.command == "backup":
-            _print_json(asdict(create_backup(runtime.settings, args.output)))
+            _print_json(
+                asdict(
+                    create_backup(
+                        runtime.settings,
+                        args.output,
+                        passphrase=_backup_passphrase(args),
+                    )
+                )
+            )
         elif args.command == "inspect-backup":
-            _print_json(inspect_backup(args.archive))
+            _print_json(
+                inspect_backup(args.archive, passphrase=_backup_passphrase(args))
+            )
         elif args.command == "restore":
             if not args.confirm_restore:
                 raise ValueError(
                     "restore requires --confirm-restore; a safety backup is created first"
                 )
-            _print_json(restore_backup(runtime.settings, args.archive))
+            _print_json(
+                restore_backup(
+                    runtime.settings,
+                    args.archive,
+                    passphrase=_backup_passphrase(args),
+                )
+            )
         elif args.command == "export":
             _print_json(export_workspace_json(runtime, args.output))
         elif args.command == "serve":

@@ -55,7 +55,7 @@ in this repository is presented as an exact recovery of those bytes.
 | 14 | Paper-accurate CTM and user CTM variants | Research | Official research plus missing user variants | **Blocked** pending exact source and benchmark dataset |
 | 15 | TFT and DeepSurv training | Research | Screenshot concepts only | **Blocked** pending justified datasets and baselines |
 | 16 | Competitor-quality benchmark against ChatGPT/Claude/Claude Code | High for a “rival” claim | No comparable captured runs | **Not claimed**; harness and provider access remain future work |
-| 17 | Encryption at rest and multi-user identity | High outside a single-user VM | Current deployment is local single-operator | **Open** before shared/network deployment |
+| 17 | Encryption at rest and multi-user identity | High outside a single-user VM | Current deployment is local single-operator | **Partially implemented**: exported `.luminabackup` archives can be sealed with passphrase-derived AES-256-GCM (LUM-027, `lumina_runtime.crypto`, optional `crypto` extra). Live-database-file encryption and multi-user identity remain **Open** before shared/network deployment |
 | 18 | Old-phone ~80,000-line corpus | Historical | Device inoperable | **MISSING, owner-accepted** |
 
 ## v0.3 architecture outcome

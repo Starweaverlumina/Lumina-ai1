@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -13,6 +14,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from . import crypto
 from .config import Settings
 from .utils import canonical_json, new_id, utc_now
 
@@ -31,6 +33,7 @@ class BackupResult:
     database_sha256: str
     canon_sha256: str
     bytes: int
+    encrypted: bool = False
 
 
 def _sha256(path: Path) -> str:
@@ -56,21 +59,38 @@ def _sqlite_integrity(path: Path) -> str:
     return result
 
 
-def create_backup(settings: Settings, destination: Path | None = None) -> BackupResult:
-    """Create an online SQLite snapshot and a hash-verified archive."""
+def create_backup(
+    settings: Settings,
+    destination: Path | None = None,
+    *,
+    passphrase: str | None = None,
+) -> BackupResult:
+    """Create an online SQLite snapshot and a hash-verified archive.
+
+    When ``passphrase`` is given, the finished archive is sealed with
+    AES-256-GCM (see :mod:`lumina_runtime.crypto`) before it is written to
+    disk; the manifest and per-file hashes inside describe the plaintext
+    archive, exactly as an unencrypted backup would.
+    """
 
     settings.prepare()
     if not settings.database_path.exists():
         raise BackupError("Lumina database does not exist yet")
+    if passphrase and not crypto.available():
+        raise BackupError(
+            "encrypted backups require the optional 'cryptography' package; "
+            "install it with: pip install -e '.[crypto]'"
+        )
     created_at = utc_now()
     safe_stamp = created_at.replace(":", "").replace("-", "")
+    suffix = ".luminabackup.enc" if passphrase else ".luminabackup"
     output = (
         destination.expanduser().resolve()
         if destination
         else (
             settings.home
             / "exports"
-            / f"lumina-{safe_stamp}-{new_id('bk').split('_', 1)[1][:8]}.luminabackup"
+            / f"lumina-{safe_stamp}-{new_id('bk').split('_', 1)[1][:8]}{suffix}"
         )
     )
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -108,6 +128,16 @@ def create_backup(settings: Settings, destination: Path | None = None) -> Backup
         manifest_path = staging / "manifest.json"
         manifest_path.write_text(canonical_json(manifest) + "\n", encoding="utf-8")
 
+        archive_path = staging / "archive.zip"
+        with zipfile.ZipFile(
+            archive_path,
+            "w",
+            compression=zipfile.ZIP_DEFLATED,
+            compresslevel=9,
+        ) as archive:
+            for name in ("manifest.json", database_copy.name, canon_copy.name):
+                archive.write(staging / name, arcname=name)
+
         descriptor, temporary_name = tempfile.mkstemp(
             prefix=f".{output.name}.",
             dir=output.parent,
@@ -115,14 +145,12 @@ def create_backup(settings: Settings, destination: Path | None = None) -> Backup
         os.close(descriptor)
         temporary = Path(temporary_name)
         try:
-            with zipfile.ZipFile(
-                temporary,
-                "w",
-                compression=zipfile.ZIP_DEFLATED,
-                compresslevel=9,
-            ) as archive:
-                for name in ("manifest.json", database_copy.name, canon_copy.name):
-                    archive.write(staging / name, arcname=name)
+            if passphrase:
+                temporary.write_bytes(
+                    crypto.encrypt_bytes(archive_path.read_bytes(), passphrase)
+                )
+            else:
+                shutil.copyfile(archive_path, temporary)
             os.replace(temporary, output)
         finally:
             temporary.unlink(missing_ok=True)
@@ -135,57 +163,98 @@ def create_backup(settings: Settings, destination: Path | None = None) -> Backup
         database_sha256=manifest["files"]["new-light-nexus.db"]["sha256"],
         canon_sha256=manifest["files"]["lumina-canon.json"]["sha256"],
         bytes=output.stat().st_size,
+        encrypted=bool(passphrase),
     )
 
 
-def inspect_backup(archive_path: Path) -> dict[str, Any]:
-    """Validate archive names, hashes, manifest, and SQLite integrity."""
+def _load_archive_bytes(
+    archive_path: Path,
+    passphrase: str | None,
+) -> tuple[bytes, bool]:
+    """Read a backup file, transparently opening it if it is encrypted."""
 
-    archive_path = archive_path.expanduser().resolve()
     if not archive_path.is_file():
         raise BackupError(f"backup not found: {archive_path}")
+    raw = archive_path.read_bytes()
+    if not crypto.is_encrypted_envelope(raw):
+        return raw, False
+    if not passphrase:
+        raise BackupError(
+            "backup is encrypted; supply a passphrase "
+            "(--passphrase or LUMINA_BACKUP_PASSPHRASE)"
+        )
+    try:
+        return crypto.decrypt_bytes(raw, passphrase), True
+    except crypto.CryptoUnavailable as exc:
+        raise BackupError(str(exc)) from exc
+    except crypto.CryptoError as exc:
+        raise BackupError(f"backup decryption failed: {exc}") from exc
+
+
+def _validate_zip_bytes(zip_bytes: bytes, staging: Path) -> dict[str, Any]:
+    """Validate archive names, hashes, manifest, and SQLite integrity."""
+
+    with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as archive:
+        names = set(archive.namelist())
+        expected = {"manifest.json", "new-light-nexus.db", "lumina-canon.json"}
+        if names != expected:
+            raise BackupError("backup contains unexpected or missing files")
+        total_size = sum(info.file_size for info in archive.infolist())
+        if total_size > 8_000_000_000:
+            raise BackupError("backup expands beyond the eight-gigabyte limit")
+        for info in archive.infolist():
+            member = Path(info.filename)
+            if member.is_absolute() or ".." in member.parts:
+                raise BackupError("backup contains an unsafe path")
+            if info.file_size > 8_000_000_000:
+                raise BackupError("backup member exceeds the size limit")
+            if (
+                info.compress_size > 0
+                and info.file_size / info.compress_size > 5000
+            ):
+                raise BackupError("backup member has an unsafe compression ratio")
+        archive.extractall(staging)
+    try:
+        manifest = json.loads((staging / "manifest.json").read_text("utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise BackupError("backup manifest is invalid") from exc
+    if manifest.get("format") != BACKUP_FORMAT:
+        raise BackupError("unsupported backup format")
+    for name in ("new-light-nexus.db", "lumina-canon.json"):
+        record = manifest.get("files", {}).get(name)
+        if not isinstance(record, dict):
+            raise BackupError(f"manifest record missing: {name}")
+        file_path = staging / name
+        if _sha256(file_path) != record.get("sha256"):
+            raise BackupError(f"hash mismatch: {name}")
+        if file_path.stat().st_size != record.get("bytes"):
+            raise BackupError(f"size mismatch: {name}")
+    _sqlite_integrity(staging / "new-light-nexus.db")
+    try:
+        json.loads((staging / "lumina-canon.json").read_text("utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise BackupError("canon JSON is invalid") from exc
+    return manifest
+
+
+def inspect_backup(
+    archive_path: Path,
+    *,
+    passphrase: str | None = None,
+) -> dict[str, Any]:
+    """Validate archive names, hashes, manifest, and SQLite integrity.
+
+    Transparently decrypts the archive first when it is a
+    ``crypto.encrypt_bytes`` envelope; the returned manifest carries an
+    ``"encrypted"`` flag reporting whether that happened.
+    """
+
+    archive_path = archive_path.expanduser().resolve()
+    zip_bytes, encrypted = _load_archive_bytes(archive_path, passphrase)
     staging = Path(tempfile.mkdtemp(prefix="lumina-inspect-"))
     try:
-        with zipfile.ZipFile(archive_path, "r") as archive:
-            names = set(archive.namelist())
-            expected = {"manifest.json", "new-light-nexus.db", "lumina-canon.json"}
-            if names != expected:
-                raise BackupError("backup contains unexpected or missing files")
-            total_size = sum(info.file_size for info in archive.infolist())
-            if total_size > 8_000_000_000:
-                raise BackupError("backup expands beyond the eight-gigabyte limit")
-            for info in archive.infolist():
-                member = Path(info.filename)
-                if member.is_absolute() or ".." in member.parts:
-                    raise BackupError("backup contains an unsafe path")
-                if info.file_size > 8_000_000_000:
-                    raise BackupError("backup member exceeds the size limit")
-                if (
-                    info.compress_size > 0
-                    and info.file_size / info.compress_size > 5000
-                ):
-                    raise BackupError("backup member has an unsafe compression ratio")
-            archive.extractall(staging)
-        try:
-            manifest = json.loads((staging / "manifest.json").read_text("utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise BackupError("backup manifest is invalid") from exc
-        if manifest.get("format") != BACKUP_FORMAT:
-            raise BackupError("unsupported backup format")
-        for name in ("new-light-nexus.db", "lumina-canon.json"):
-            record = manifest.get("files", {}).get(name)
-            if not isinstance(record, dict):
-                raise BackupError(f"manifest record missing: {name}")
-            file_path = staging / name
-            if _sha256(file_path) != record.get("sha256"):
-                raise BackupError(f"hash mismatch: {name}")
-            if file_path.stat().st_size != record.get("bytes"):
-                raise BackupError(f"size mismatch: {name}")
-        _sqlite_integrity(staging / "new-light-nexus.db")
-        try:
-            json.loads((staging / "lumina-canon.json").read_text("utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise BackupError("canon JSON is invalid") from exc
+        manifest = _validate_zip_bytes(zip_bytes, staging)
+        manifest["encrypted"] = encrypted
         return manifest
     finally:
         shutil.rmtree(staging, ignore_errors=True)
@@ -196,18 +265,33 @@ def restore_backup(
     archive_path: Path,
     *,
     safety_copy: bool = True,
+    passphrase: str | None = None,
 ) -> dict[str, Any]:
-    """Restore state atomically after validation, preserving the prior database."""
+    """Restore state atomically after validation, preserving the prior database.
 
-    manifest = inspect_backup(archive_path)
+    If ``archive_path`` is encrypted, ``passphrase`` opens it. The automatic
+    pre-restore safety copy (see ``safety_copy``) is sealed with the same
+    passphrase, so restoring an encrypted backup never leaves an unencrypted
+    copy of the prior state behind as a side effect.
+    """
+
+    archive_path = archive_path.expanduser().resolve()
+    zip_bytes, encrypted = _load_archive_bytes(archive_path, passphrase)
+    inspect_staging = Path(tempfile.mkdtemp(prefix="lumina-inspect-"))
+    try:
+        manifest = _validate_zip_bytes(zip_bytes, inspect_staging)
+        manifest["encrypted"] = encrypted
+    finally:
+        shutil.rmtree(inspect_staging, ignore_errors=True)
+
     settings.prepare()
     staging = Path(tempfile.mkdtemp(prefix="lumina-restore-", dir=settings.home))
     previous: BackupResult | None = None
     try:
-        with zipfile.ZipFile(archive_path.expanduser().resolve(), "r") as archive:
+        with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as archive:
             archive.extract("new-light-nexus.db", staging)
         if settings.database_path.exists() and safety_copy:
-            previous = create_backup(settings)
+            previous = create_backup(settings, passphrase=passphrase)
         replacement = staging / "new-light-nexus.db"
         descriptor, temporary_name = tempfile.mkstemp(
             prefix=f".{settings.database_path.name}.restore-",
@@ -226,7 +310,8 @@ def restore_backup(
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     return {
-        "restored_from": str(archive_path.expanduser().resolve()),
+        "restored_from": str(archive_path),
+        "encrypted": encrypted,
         "created_at": manifest["created_at"],
         "database_sha256": manifest["files"]["new-light-nexus.db"]["sha256"],
         "safety_copy": asdict(previous) if previous else None,

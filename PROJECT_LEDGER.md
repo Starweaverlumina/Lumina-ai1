@@ -3,8 +3,8 @@
 ## Identity
 
 - Project: Lumina Runtime
-- Ledger version: 1.2
-- Updated: 2026-07-28
+- Ledger version: 1.3
+- Updated: 2026-08-16
 - Requested scope: A finished local-first personal AI and coding partner
   integrating verified Project Lumina, CTM, Symbiote/Guardian, research-model,
   and AEGIS concepts.
@@ -55,6 +55,7 @@
 | LUM-024 | Governed Guardian architecture evolution | tested | Exact proposals, active-base binding, reviewed replay, structural validation, immutable checkpoints, stale-base rejection, and rollback pass |
 | LUM-025 | Observable kernel liveness | tested | Heartbeat probes, component re-checks, probe counter, and bounded event history pass |
 | LUM-026 | Continuity API, CLI, prompt context, and web studio | tested | Goal, review, checkpoint, and kernel routes plus data-only context and browser controls pass |
+| LUM-027 | Passphrase-sealed encryption at rest for exported backups | tested | AES-256-GCM round-trip, tampered/truncated/wrong-passphrase rejection, missing-dependency fail-closed, CLI `--passphrase`/`LUMINA_BACKUP_PASSPHRASE` wiring, and encrypted-safety-copy-on-restore tests pass; live database file encryption and multi-user identity remain open (gap rank 17) |
 
 Allowed states: `proposed`, `present`, `implemented`, `tested`, `verified`,
 `blocked`, `missing`.
@@ -81,22 +82,34 @@ Allowed states: `proposed`, `present`, `implemented`, `tested`, `verified`,
 | 2026-07-28 | Correct memory through linked supersession | Preserves provenance and makes changed understanding inspectable | New Light Nexus and Guardian review contracts |
 | 2026-07-28 | Bind neural evolution to the exact active checkpoint | Prevents concurrent/stale proposals, hidden architecture replacement, and unreviewed rollback | Guardian governed-evolution contract |
 | 2026-07-28 | Add explicit schema migrations and kernel heartbeat | Makes durable upgrades and runtime liveness observable instead of implicit | v0.3.0 gap audit |
+| 2026-08-16 | Encrypt exported backups with AES-256-GCM via the optional `cryptography` package rather than a hand-rolled cipher | Avoids "roll your own crypto"; keeps the package's no-mandatory-dependency posture by making it an extra that fails closed, not a silent weaker fallback, when absent | v0.3 gap audit rank 17, narrowed scope |
 
 ## Tests
 
 | Test suite | Result | Evidence | Date |
 |---|---|---|---|
 | Python unit/integration/security discovery | 107 / 107 passed | `PYTHONPATH=src python3 -m unittest discover -s tests -q` | 2026-07-28 |
+| Python unit/integration/security discovery (with `ml` and `crypto` extras installed) | 124 / 124 passed | `PYTHONPATH=src python3 -m unittest discover -s tests -q` | 2026-08-16 |
 | Isolated Lumina security evaluation | 16 / 16 passed | `lumina eval --tier security` | 2026-07-28 |
-| Python bytecode compile | passed | `python3 -m compileall -q src tests` | 2026-07-28 |
+| Python bytecode compile | passed | `python3 -m compileall -q src tests` | 2026-08-16 |
 | Web console JavaScript parse | passed | `node --check src/lumina_runtime/ui/app.js` | 2026-07-28 |
-| Patch whitespace validation | passed | `git diff --check` | 2026-07-28 |
+| Patch whitespace validation | passed | `git diff --check` | 2026-08-16 |
 | Source release verification | passed | Per-file SHA-256, safe paths, manifest exactness, tamper test | 2026-07-28 |
 | VM source contract | passed | `./vm/verify-vm.sh`; manifest/policy validation and Bash syntax | 2026-07-28 |
+| Encrypted-backup CLI smoke test | passed | Manual `lumina backup`/`inspect-backup` round trip with and without `LUMINA_BACKUP_PASSPHRASE`, confirming fail-closed behavior without a passphrase | 2026-08-16 |
 
 The live Ollama, Anthropic, and generic endpoints have not been exercised.
 No local Ollama executable or model weights are installed in the build
 environment. No comparative ChatGPT, Claude, or Claude Code run has occurred.
+Tests that previously errored from a missing `numpy`/`scikit-learn` install
+are resolved by installing the optional `ml` extra
+(`pip install -e '.[ml]'`); this was an environment gap, not a code defect.
+Encryption tests additionally require the `crypto` extra
+(`pip install -e '.[ml,crypto]'`). In this sandbox the system-provided
+`cryptography` package's compiled backend would not load until `cffi` was
+reinstalled (`pip install --ignore-installed cffi`) — also an environment
+condition, not a runtime code issue; encryption tests are skipped, not
+failed, when `cryptography` is unavailable.
 
 ## Missing or reconstructed material
 
@@ -114,9 +127,11 @@ environment. No comparative ChatGPT, Claude, or Claude Code run has occurred.
   trainable and rollback-capable Guardian neural core, branch-aware Inverted
   Fractal Ball, CTM-inspired deliberation, specialist lab, tools, consent,
   audit, AEGIS adapter, CLI, continuity web console, backup/recovery,
-  evaluations, hardened VM build/boot contract, and release packaging are
-  present.
-- Automated result: 107/107 tests plus 16/16 isolated security evaluations.
+  optional passphrase-sealed backup encryption at rest, evaluations,
+  hardened VM build/boot contract, and release packaging are present.
+- Automated result: 107/107 tests without optional extras, 124/124 with the
+  `ml` and `crypto` extras installed, plus 16/16 isolated security
+  evaluations.
 - Live-model blocker: install and start Ollama with a compatible local model,
   or explicitly configure an optional provider.
 - Live-VM blocker: build and boot the qcow2 on a KVM-capable deployment host

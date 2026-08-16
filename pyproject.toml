@@ -27,6 +27,9 @@ ml = [
   "scipy>=1.11",
   "scikit-learn>=1.4",
 ]
+crypto = [
+  "cryptography>=41",
+]
 dev = []
 
 [project.scripts]

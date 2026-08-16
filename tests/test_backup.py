@@ -6,6 +6,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from lumina_runtime import crypto
 from lumina_runtime.backup import (
     BackupError,
     create_backup,
@@ -84,6 +85,71 @@ class BackupTests(unittest.TestCase):
                 target.writestr(name, data)
         with self.assertRaises(BackupError):
             inspect_backup(tampered)
+
+    @unittest.skipUnless(
+        crypto.available(),
+        "optional 'cryptography' package is not installed",
+    )
+    def test_encrypted_backup_round_trip_restores_state(self) -> None:
+        original = self.runtime.respond("Remember that vault marker is topaz.")
+        archive = Path(self.temp.name) / "encrypted.luminabackup.enc"
+        result = create_backup(self.settings, archive, passphrase="hunter2-passphrase")
+        self.assertTrue(result.encrypted)
+        self.assertTrue(crypto.is_encrypted_envelope(archive.read_bytes()))
+
+        manifest = inspect_backup(archive, passphrase="hunter2-passphrase")
+        self.assertTrue(manifest["encrypted"])
+        self.assertEqual(manifest["format"], "lumina-backup-v1")
+
+        extra_session = self.runtime.create_session("Should disappear too")
+        restored = restore_backup(
+            self.settings,
+            archive,
+            safety_copy=True,
+            passphrase="hunter2-passphrase",
+        )
+        self.assertTrue(restored["encrypted"])
+        self.assertIsNotNone(restored["safety_copy"])
+        self.assertTrue(restored["safety_copy"]["encrypted"])
+        safety_copy_path = Path(restored["safety_copy"]["path"])
+        self.assertTrue(crypto.is_encrypted_envelope(safety_copy_path.read_bytes()))
+
+        recovered = LuminaRuntime(
+            self.settings,
+            router=BridgeRouter([OfflineBridge()]),
+        )
+        self.assertIsNotNone(recovered.database.get_session(original.session_id))
+        self.assertIsNone(recovered.database.get_session(extra_session))
+
+    @unittest.skipUnless(
+        crypto.available(),
+        "optional 'cryptography' package is not installed",
+    )
+    def test_encrypted_backup_without_passphrase_is_rejected(self) -> None:
+        self.runtime.respond("Remember that locked marker is graphite.")
+        archive = Path(self.temp.name) / "locked.luminabackup.enc"
+        create_backup(self.settings, archive, passphrase="correct-passphrase")
+        with self.assertRaises(BackupError):
+            inspect_backup(archive)
+        with self.assertRaises(BackupError):
+            inspect_backup(archive, passphrase="wrong-passphrase")
+
+    @unittest.skipUnless(
+        crypto.available(),
+        "optional 'cryptography' package is not installed",
+    )
+    def test_default_encrypted_filename_uses_enc_suffix(self) -> None:
+        self.runtime.respond("Remember that suffix marker is amber.")
+        result = create_backup(self.settings, passphrase="another-passphrase")
+        self.assertTrue(result.path.endswith(".luminabackup.enc"))
+
+    def test_unencrypted_backup_reports_not_encrypted(self) -> None:
+        self.runtime.respond("Remember that plain marker is quartz.")
+        archive = Path(self.temp.name) / "plain.luminabackup"
+        result = create_backup(self.settings, archive)
+        self.assertFalse(result.encrypted)
+        manifest = inspect_backup(archive)
+        self.assertFalse(manifest["encrypted"])
 
     def test_readable_export_contains_turns_without_embeddings(self) -> None:
         reply = self.runtime.respond("Remember that export marker is silver.")

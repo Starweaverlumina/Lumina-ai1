@@ -346,6 +346,26 @@ canon JSON, and failed SQLite integrity checks. Restore validates first,
 creates a safety backup of current state, performs an atomic replacement, and
 clears stale WAL sidecars.
 
+### Encryption at rest for backups
+
+```bash
+python -m pip install -e '.[crypto]'
+export LUMINA_BACKUP_PASSPHRASE="a long operator-chosen passphrase"
+lumina backup                                    # writes a .luminabackup.enc archive
+lumina inspect-backup FILE.luminabackup.enc
+lumina restore FILE.luminabackup.enc --confirm-restore
+```
+
+Encrypted archives are sealed with AES-256-GCM using a key derived from the
+passphrase with PBKDF2-HMAC-SHA256 (600,000 iterations); see
+`src/lumina_runtime/crypto.py` for the exact envelope format. Prefer
+`LUMINA_BACKUP_PASSPHRASE` over the `--passphrase` flag, since command-line
+arguments can be visible in shell history and process listings. A tampered,
+truncated, or wrong-passphrase archive always fails closed with a clear
+error; there is no silent fallback to plaintext. This encrypts the exported
+`.luminabackup` archive, not the live `new-light-nexus.db` file while Lumina
+is running — see `docs/THREAT_MODEL.md` for the current boundary.
+
 Session deactivation preserves every byte and can be reversed:
 
 ```bash
